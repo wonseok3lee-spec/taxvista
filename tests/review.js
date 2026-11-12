@@ -8,7 +8,7 @@
 // What is compared and why it matters (see review-report.md "Scope and limits"):
 //   • calculateMetrics() does NOT compute tax. totalTax, taxableIncome, AGI and totalIncome are
 //     user-entered 1040 lines passed straight through. So "engine totalTax vs reference" is only
-//     informative for inputs the app ships itself (the 6 landing-page demo cases): a mismatch
+//     informative for inputs the app ships itself (the 7 landing-page demo cases): a mismatch
 //     there is a demo-data problem, not an engine computation error.
 //   • For fuzz-selected households the reference is used to BUILD internally consistent inputs
 //     (standard deduction for the year, bracket + preferential-rate tax) so that the derived
@@ -16,12 +16,26 @@
 //     random tax is kept alongside to show how far an unchecked Line 24 can drift.
 //   • Tolerance for a tax comparison: max($50, 2% of the band's upper edge). The $50 covers the
 //     IRS tax-table step; 2% covers rounding and small credits.
+//   • Two demos are documented as reproducible from the IRS Tax Table (DEMO_PROFILES below):
+//     "w2-employee" (single, all income ordinary) and "working-family" (Head of Household, Child
+//     Tax Credit applied on Line 19 from 2022). For those, rule C8 requires Line 24 to equal the
+//     Tax Table amount minus the Line 19 credit EXACTLY, and C9 requires the deduction to equal the
+//     year's standard deduction for the filing status. A C8/C9/N14 hit on a demo makes the exit code 1.
+//   • N14 scans every sentence of a low-income-profile case (isLowIncomeProfile) for advice wording.
 
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { DEFAULT_SEED, DEFAULT_N, generatePopulation, toCollected, EDGE_CASES, runHousehold } from "./fuzz.js";
-import { loadDemoCases, collectYears, runPipeline, collectNarrative, runValidation, YEAR_OPTIONS, MOST_RECENT_TAX_YEAR, HIGH_INCOME_THRESHOLD } from "./app-mirror.js";
-import { referenceYear, taxBand, PARAMS, SOURCES, hasParams, standardDeduction, preferentialTax, seTax, ficaTax } from "./reference-tax.js";
+import { DEFAULT_SEED, DEFAULT_N, generatePopulation, toCollected, EDGE_CASES, runHousehold, LOW_INCOME_FORBIDDEN } from "./fuzz.js";
+import { loadDemoCases, collectYears, runPipeline, collectNarrative, collectAllText, runValidation, YEAR_OPTIONS, MOST_RECENT_TAX_YEAR, HIGH_INCOME_THRESHOLD } from "./app-mirror.js";
+import { referenceYear, taxBand, PARAMS, PARAMS_HOH, CHILD_TAX_CREDIT, SOURCES, hasParams, standardDeduction, preferentialTax, seTax, ficaTax, taxTableTax, taxTableRow, childTaxCredit } from "./reference-tax.js";
+
+// Demos whose Line 24 is documented (in the DEMO_CASES comment blocks) as an exact IRS Tax Table result.
+// childAgesEnd2021: ages at the end of 2021; one year is added per later tax year.
+export const DEMO_PROFILES = {
+  "w2-employee":    { status: "single", childAgesEnd2021: [] },
+  "working-family": { status: "hoh",    childAgesEnd2021: [4, 8, 11] },
+};
+const STATUS_LABEL = { single: "single", hoh: "Head of Household" };
 
 const fmtD = (v) => v == null ? "—" : (v < 0 ? "-$" : "$") + Math.round(Math.abs(v)).toLocaleString();
 const fmtP = (v) => v == null ? "—" : (v * 100).toFixed(1) + "%";
@@ -109,6 +123,7 @@ function buildCases() {
   for (const d of loadDemoCases()) {
     const collected = collectYears(d.years, d.forms, d.data);
     cases.push({
+      profile: DEMO_PROFILES[d.id] ?? null,
       id: `demo:${d.id}`, group: "demo", label: `${d.label} — ${d.summary}`, stratum: "demo",
       forms: d.years.map(y => d.forms[y]), collected, selfEmployed: d.id === "freelancer",
       validationWarnings: runValidation(d.years, d.forms, d.data),
@@ -150,10 +165,26 @@ function compareYear(c, y, m, i) {
   const pref = Math.max(0, cgT) + Math.max(0, divT);
   const se = c.selfEmployed && verified ? seTax(otherT, wagesT, year) : null;
   const ref = referenceYear({ year, isNR: y.isNR, wages: inc.wages, interest: inc.interest, dividends: inc.dividends, capitalGains: inc.capitalGains, otherIncome: inc.additionalIncome, socialSecurity: inc.socialSecurity, adjustments: c.reported[i]?.adjustments ?? 0, deductions: reportedDed, selfEmployed: c.selfEmployed });
-  const std = verified ? standardDeduction(year, y.isNR) : null;
-  const band = verified ? taxBand(s.taxableIncome, pref, year, se) : null;
+  const status = c.profile?.status ?? "single";
+  const std = verified ? standardDeduction(year, y.isNR, status) : null;
+  // Documented Tax Table demos: expected Line 24 = Tax Table amount − Child Tax Credit applied on Line 19.
+  let exact = null;
+  if (verified && c.profile) {
+    const table = taxTableTax(s.taxableIncome, year, status);
+    const ages = c.profile.childAgesEnd2021.map(a => a + (year - 2021));
+    const ctc = childTaxCredit(year, ages, table);
+    exact = { table, row: taxTableRow(s.taxableIncome), ctcTotal: ctc.total, line19: ctc.appliedOnLine19, line24: table - ctc.appliedOnLine19 };
+  }
+  // A non-single profile cannot use the single-filer band; its band is the exact expected amount.
+  const band = !verified ? null : (exact && status !== "single") ? { low: exact.line24, high: exact.line24 } : taxBand(s.taxableIncome, pref, year, se);
   const tol = band ? Math.max(50, 0.02 * band.high) : null;
-  const out = { year, form: y.isNR ? "1040-NR" : "1040", verified, std, reportedDed, band, tol, issues: [] };
+  const out = { year, form: y.isNR ? "1040-NR" : "1040", verified, std, reportedDed, band, tol, exact, issues: [] };
+  if (exact) {
+    // C8 — exact reproducibility (no tolerance): Line 24 must be the Tax Table amount less the Line 19 credit.
+    if (s.totalTax !== exact.line24) out.issues.push({ rule: "C8-demo-tax-table-exact", class: "demo-data", msg: `Line 24 ${fmtD(s.totalTax)} ≠ Tax Table ${fmtD(exact.table)} (${STATUS_LABEL[status]}, row ${exact.row[0].toLocaleString()}–${exact.row[1].toLocaleString()}) − Line 19 credit ${fmtD(exact.line19)} = ${fmtD(exact.line24)}` });
+    // C9 — the deduction must be exactly the year's standard deduction for the documented filing status.
+    if (reportedDed !== std) out.issues.push({ rule: "C9-demo-standard-deduction-exact", class: "demo-data", msg: `deduction ${fmtD(reportedDed)} ≠ ${year} ${STATUS_LABEL[status]} standard deduction ${fmtD(std)}` });
+  }
 
   // Components → total (what the composition chart is based on vs what the engine divides by)
   const partsEntered = ["wages", "interest", "dividends", "capitalGains", "additionalIncome", "socialSecurity"].reduce((a, k) => a + (inc[k] ?? 0), 0);
@@ -172,7 +203,7 @@ function compareYear(c, y, m, i) {
   }
   // C2 deduction vs standard deduction for the year (1040 only)
   if (!y.isNR && reportedDed != null) {
-    if (reportedDed < std - 0.5) out.issues.push({ rule: "C2-deduction-below-standard", class: c.group === "demo" ? "demo-data" : "input", msg: `reported deduction ${fmtD(reportedDed)} is below the ${year} single standard deduction ${fmtD(std)} (${SOURCES[PARAMS[year].sources.stdDeduction.split(" ")[0]]?.doc ?? PARAMS[year].sources.stdDeduction})` });
+    if (reportedDed < std - 0.5) out.issues.push({ rule: "C2-deduction-below-standard", class: c.group === "demo" ? "demo-data" : "input", msg: `reported deduction ${fmtD(reportedDed)} is below the ${year} ${STATUS_LABEL[status]} standard deduction ${fmtD(std)} (${SOURCES[(status === "hoh" ? PARAMS_HOH : PARAMS)[year].sources.stdDeduction.split(" ")[0]]?.doc ?? PARAMS[year].sources.stdDeduction})` });
     else if (Math.abs(reportedDed - std) < 0.5) out.dedStatus = "equals standard";
     else out.dedStatus = `above standard (+${fmtD(reportedDed - std)})`;
     if (reportedDed > std + 0.5) {
@@ -309,6 +340,21 @@ function reviewNarrative(c, p) {
     for (const t of p.strategyTab?.dragBullets ?? []) if (/\$-|\(-\d|-\d+%/.test(t)) F("N6-negative-absorption", `drag bullet with negative absorbed amount: "${t.slice(0, 120)}"`, "strategy.dragBullets");
     // (N7 retired: a "—" for a non-positive prior year, and a real % for a positive→loss step, is now the intended behaviour.)
   }
+  // N14 — low-income profile: no advice / judgement wording on ANY surface (incl. Vertical insights, tags)
+  if (p.lowIncomeProfile) {
+    for (const n of collectAllText(p)) {
+      const hit = n.text.match(LOW_INCOME_FORBIDDEN);
+      if (hit) F("N14-low-income-advice", `${n.year ?? "all"} ${n.surface}: "${hit[0]}" in "${n.text.slice(0, 110)}"`, n.surface);
+    }
+    for (const m of metrics) if ((m.falseSignals ?? []).some(fs => fs.flag === "TRUE_OPTIMIZATION")) F("N14-low-income-advice", "TRUE_OPTIMIZATION raised for a low-income profile", "falseSignals");
+    if (p.peakRiskYear != null) F("N14-low-income-advice", "peak-risk year text shown for a low-income profile", "peakRisk");
+    if (p.strategyTab?.actions?.length) F("N14-low-income-advice", "Priority Actions listed for a low-income profile", "strategy.action");
+  }
+  // N15 — a year with $0 total tax must not print a tax-change percentage (nothing meaningful from/to a $0 base)
+  if (results.some(r => r.summary.totalTax === 0)) {
+    for (const t of p.overriddenInsights.map(x => x.text)) if (/(taxes grew|total tax (fell|rose)) -?\d+%/.test(t) && (first.summary.totalTax === 0)) F("N15-tax-pct-from-zero-base", `tax % change printed from a $0 base: "${t.slice(0, 110)}"`, "trendInsights");
+    for (const n of collectAllText(p)) if (/NaN|Infinity|undefined/.test(n.text)) F("N15-tax-pct-from-zero-base", `bad token in "${n.text.slice(0, 80)}"`, n.surface);
+  }
   // N8 — advice that cannot apply to the case type
   const joined = texts.join("\n");
   if (latestNR) {
@@ -370,6 +416,8 @@ function main() {
   console.log(`Strata filled: ${JSON.stringify(filled)}`);
   console.log("\nReference parameters (single filer):");
   for (const [y, p] of Object.entries(PARAMS)) console.log(`  ${y}: std ${fmtD(p.stdDeduction)}${p.stdDeductionPreOBBB ? ` (pre-OBBB ${fmtD(p.stdDeductionPreOBBB)})` : ""}, brackets ${p.brackets.map(b => `${(b[1] * 100).toFixed(0)}%≤${b[0] === Infinity ? "∞" : fmtD(b[0])}`).join(" ")}, LTCG 0%≤${fmtD(p.cgZeroRateMax)} 15%≤${fmtD(p.cg15RateMax)}, SS wage base ${fmtD(p.ssWageBase)}  [${Object.values(p.sources).join("; ")}]`);
+  console.log("Reference parameters (Head of Household — Working Family demo only):");
+  for (const [y, p] of Object.entries(PARAMS_HOH)) console.log(`  ${y}: std ${fmtD(p.stdDeduction)}${p.stdDeductionPreOBBB ? ` (pre-OBBB ${fmtD(p.stdDeductionPreOBBB)})` : ""}, brackets ${p.brackets.map(b => `${(b[1] * 100).toFixed(0)}%≤${b[0] === Infinity ? "∞" : fmtD(b[0])}`).join(" ")}, child tax credit ${fmtD(CHILD_TAX_CREDIT[y].perChild)}${CHILD_TAX_CREDIT[y].perChildUnder6 !== CHILD_TAX_CREDIT[y].perChild ? ` (${fmtD(CHILD_TAX_CREDIT[y].perChildUnder6)} under 6)` : ""} per child, ${CHILD_TAX_CREDIT[y].appliedOnLine19 ? "applied on Line 19 up to the tax" : "all refundable on Line 28 (nothing on Line 19)"}  [${Object.values(p.sources).join("; ")}; ${CHILD_TAX_CREDIT[y].source}]`);
   console.log("  Sources: " + Object.entries(SOURCES).map(([k, s]) => `${k} → ${s.url}`).join("\n           "));
 
   const all = [];
@@ -415,6 +463,20 @@ function main() {
   const sweep = populationSweep(population);
   console.log(`  year-rows with verified params: ${sweep.yearRows}; generator's random Line 24 outside the reference band: ${sweep.rawOutside} (${(100 * sweep.rawOutside / sweep.yearRows).toFixed(1)}%) — the app raised no warning on any of them (it has no tax-vs-taxable plausibility check)`);
   for (const [rule, n] of Object.entries(sweep.counts).sort()) console.log(`  ${pad(rule, 34)} ${padr(n, 5)}  e.g. ${sweep.examples[rule]}`);
+
+  // Hard checks (exit code): exact Tax Table demos (C8/C9), no validator warning on any demo,
+  // and no advice wording on any low-income-profile demo (N14/N15).
+  const hard = [];
+  for (const a of all) {
+    if (a.c.group !== "demo") continue;
+    for (const k of a.cmp) for (const x of k.issues) if (x.rule.startsWith("C8") || x.rule.startsWith("C9")) hard.push(`${a.c.id} ${k.year} [${x.rule}] ${x.msg}`);
+    for (const f of a.flags) if (f.rule.startsWith("N14") || f.rule.startsWith("N15")) hard.push(`${a.c.id} [${f.rule}] ${f.msg}`);
+    for (const w of a.c.validationWarnings) hard.push(`${a.c.id} [validator] ${w}`);
+  }
+  const exactRows = all.filter(a => a.c.profile).flatMap(a => a.cmp).filter(k => k.exact).length;
+  console.log(`\n${"═".repeat(100)}\nHARD CHECKS — ${exactRows} demo year-rows checked for an exact Tax Table Line 24 (C8) and standard deduction (C9); ${all.filter(a => a.c.group === "demo").length} demos checked for validator warnings; low-income demos checked for advice wording (N14/N15)`);
+  console.log(hard.length ? hard.map(h => "  FAIL " + h).join("\n") : "  all passed");
+  process.exitCode = hard.length ? 1 : 0;
 
   if (wantJson) console.log("\nJSON " + JSON.stringify({ cases: all.map(a => ({ id: a.c.id, group: a.c.group, stratum: a.c.stratum, cmp: a.cmp, flags: a.flags })), sweep }));
 }

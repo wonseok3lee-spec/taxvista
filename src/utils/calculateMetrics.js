@@ -2,6 +2,30 @@
 // change their advice above this line, so it's centralized instead of hardcoded per site.
 export const HIGH_INCOME_THRESHOLD = 250000;
 
+// ─── LOW-INCOME PROFILE GATE ─────────────────────────────────────────────────
+// Rule: the analysis is a "low-income profile" when EVERY year entered has
+//   (a) taxable income (Line 15) between $0 and $23,850, and
+//   (b) total tax (Line 24) between $0 and 10% of that taxable income (+$5 for Tax Table rounding).
+// $23,850 is the highest top-of-the-10%-bracket of any filing status in 2021–2025 (married filing
+// jointly, 2025 — Rev. Proc. 2024-40). The app collects no filing status, so this is the closest
+// it can get to "every year sits inside the 10% bracket": income that low, taxed at 10% or less.
+// It covers both shapes of the Working Family demo: 2021 (total tax $923 on $9,220 taxable, 10%)
+// and 2022–2025 (total tax $0 because the Child Tax Credit offsets the tax).
+// When the gate is on, wording that judges or advises (tax-efficient / strong take-home / strong
+// deductions tags, pre-tax-contribution, 401k, capital-gains, W-4 and optimization sentences,
+// TRUE_OPTIMIZATION, the health score) is replaced by plain statements of the figures entered.
+export const LOW_INCOME_TAXABLE_MAX = 23850;
+export const LOW_INCOME_TAX_TABLE_ROUNDING = 5;
+export function isLowIncomeProfile(summaries) {
+  return Array.isArray(summaries) && summaries.length > 0 && summaries.every((s) => {
+    const taxable = s?.taxableIncome;
+    const tax = s?.totalTax;
+    return typeof taxable === "number" && typeof tax === "number"
+      && taxable >= 0 && taxable <= LOW_INCOME_TAXABLE_MAX
+      && tax >= 0 && tax <= taxable * 0.10 + LOW_INCOME_TAX_TABLE_ROUNDING;
+  });
+}
+
 export function calculateMetrics(data, compare) {
   const { income, summary } = data;
   const { totalIncome, totalTax } = summary;
@@ -47,6 +71,7 @@ export function calculateMetrics(data, compare) {
 
   // === FALSE SIGNAL DETECTION ===
   const c = compare || {};
+  const lowIncomeProfile = c.lowIncomeProfile === true; // set by the caller from isLowIncomeProfile() over all years
   const priorIncome = c.priorIncome ?? null;
   // A zero/negative prior year has no meaningful % change (and flips the sign), so the YoY-based
   // signals (INCOME_COLLAPSE, FALSE_EFFICIENCY, DEDUCTION_ILLUSION, TRUE_OPTIMIZATION) stay quiet.
@@ -67,7 +92,8 @@ export function calculateMetrics(data, compare) {
   if (deductionYoY != null && deductionYoY > 0.03 && incomeYoY != null && incomeYoY < -0.10) {
     falseSignals.push({ flag: "DEDUCTION_ILLUSION", severity: "MEDIUM", override: "Higher deduction ratios are influenced by lower income, not necessarily increased tax planning activity." });
   }
-  if (incomeYoY != null && incomeYoY > 0.05 && etrYoY != null && etrYoY < -0.01 && deductionYoY != null && deductionYoY > 0.01) {
+  // Low-income profile: a falling rate there comes from credits or the 10% bracket, never from planning.
+  if (!lowIncomeProfile && incomeYoY != null && incomeYoY > 0.05 && etrYoY != null && etrYoY < -0.01 && deductionYoY != null && deductionYoY > 0.01) {
     falseSignals.push({ flag: "TRUE_OPTIMIZATION", severity: "POSITIVE", override: "Tax efficiency improved alongside income growth — indicates effective tax structuring." });
   }
   // RULE 6 — Capital Gain Spike (one-time event)
@@ -94,7 +120,7 @@ export function calculateMetrics(data, compare) {
   const healthLabel = healthScore >= 80 ? "Strong" : healthScore >= 60 ? "Stable" : healthScore >= 40 ? "Moderate" : healthScore >= 20 ? "At Risk" : "Critical";
   const healthColor = healthScore >= 80 ? "positive" : healthScore >= 60 ? "neutral" : healthScore >= 40 ? "caution" : "danger";
 
-  const insights = generateInsights({ agiRatio, effectiveTaxRate, deductionEfficiency, afterTaxMargin, hasCapitalLoss, isLossDriven, primarySignal, incomeYoY, totalIncome }, compare);
+  const insights = generateInsights({ agiRatio, effectiveTaxRate, deductionEfficiency, afterTaxMargin, hasCapitalLoss, isLossDriven, primarySignal, incomeYoY, totalIncome, lowIncomeProfile, taxableIncome, totalTax, taxToIncome }, compare);
 
   return {
     incomeBreakdown: {
@@ -113,6 +139,7 @@ export function calculateMetrics(data, compare) {
     deductionEfficiency,
     afterTaxMargin,
     isLossDriven,
+    lowIncomeProfile,
     falseSignals,
     primarySignal,
     healthScore,
@@ -122,8 +149,34 @@ export function calculateMetrics(data, compare) {
   };
 }
 
-function generateInsights({ agiRatio, effectiveTaxRate, deductionEfficiency, afterTaxMargin, hasCapitalLoss, isLossDriven, primarySignal, incomeYoY, totalIncome }, compare) {
+function generateInsights({ agiRatio, effectiveTaxRate, deductionEfficiency, afterTaxMargin, hasCapitalLoss, isLossDriven, primarySignal, incomeYoY, totalIncome, lowIncomeProfile, taxableIncome, totalTax, taxToIncome }, compare) {
   const signals = { agi: null, tax: null, deduction: null, margin: null };
+
+  // Low-income profile (see isLowIncomeProfile): one neutral tax tag, no judgement tags, plain summary.
+  if (lowIncomeProfile) {
+    if (effectiveTaxRate != null) {
+      signals.tax = totalTax === 0
+        ? { label: "$0 total tax", level: "mid" }
+        : { label: "Tax: 10% or less", level: "mid" };
+    }
+    const items = [];
+    if (primarySignal && (primarySignal.severity === "CRITICAL" || primarySignal.severity === "HIGH")) {
+      items.push({ text: primarySignal.override, metric: "etr" });
+    }
+    if (effectiveTaxRate != null) {
+      if (totalTax === 0) {
+        items.push({ text: `Total tax: $0 on $${Math.round(taxableIncome).toLocaleString()} of taxable income — nonrefundable credits (such as the Child Tax Credit) or 0% rates can offset the tax entirely`, metric: "etr" });
+      } else {
+        const ttiText = taxToIncome != null ? `; total tax is ${(taxToIncome * 100).toFixed(1)}% of total income` : "";
+        items.push({ text: `Effective tax rate: ${(effectiveTaxRate * 100).toFixed(1)}% of taxable income${ttiText}`, metric: "etr" });
+      }
+    }
+    if (deductionEfficiency != null) {
+      const dePct = (deductionEfficiency * 100).toFixed(1);
+      items.push({ text: `Below-AGI deduction ratio: ${dePct}% — the standard/itemized deduction covers ${dePct}% of total income`, metric: "deduction" });
+    }
+    return { signals, summary: items.length ? items : null };
+  }
 
   if (agiRatio != null) {
     if (agiRatio > 0.9)       signals.agi = { label: "Few income adjustments",   level: "low"  };

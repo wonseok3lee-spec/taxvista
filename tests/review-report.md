@@ -22,7 +22,7 @@ Commands run:
 
 ```
 node tests/fuzz.js            # exit 1 — 228 of 5,024 valid-tier households fail (all one root cause family, see F1/F15)
-node tests/review.js          # exit 0 — 44 cases reviewed (6 demo, 34 fuzz-stratified, 4 hand-written edges) + 5,000-household sweep
+node tests/review.js          # exit 0 — 45 cases reviewed (7 demo, 34 fuzz-stratified, 4 hand-written edges) + 5,000-household sweep
 ```
 
 ---
@@ -31,7 +31,7 @@ node tests/review.js          # exit 0 — 44 cases reviewed (6 demo, 34 fuzz-st
 
 **What the engine actually does.** `calculateMetrics()` computes *ratios and narrative* from four user-typed 1040 lines (Line 9 total income, Line 11 AGI, Line 15 taxable income, Line 24 total tax). It does **not** compute tax, taxable income, or AGI. Therefore:
 
-- "Engine totalTax vs reference" is only meaningful for inputs the app ships itself — the six landing-page demo cases. A mismatch there is a **demo-data problem**, not an engine computation error. The user-requested classification set (engine bug / intentional simplification / reference uncertainty) does not cover this, so a fourth label, **demo-data**, is used.
+- "Engine totalTax vs reference" is only meaningful for inputs the app ships itself — the seven landing-page demo cases (six at the time of the findings below; "Working Family" was added 2026-11-11). A mismatch there is a **demo-data problem**, not an engine computation error. The user-requested classification set (engine bug / intentional simplification / reference uncertainty) does not cover this, so a fourth label, **demo-data**, is used.
 - For the 34 fuzz-stratified cases, the reference calculator was used to *build* internally consistent inputs (standard deduction for the year, bracket + preferential-rate tax, self-employment tax for the self-employed profile). On those cases the tax/taxable/take-home comparisons are identities by construction; what the review tests there is the **derived metrics, signal flags, and every narrative string** the app would render.
 - The generator's own random Line 24 was kept alongside: **65.7 % of 15,073 generated year-rows had a Line 24 outside the bracket range for their Line 15, and the app accepted every one without a warning** (it has no tax-vs-taxable plausibility check). This is the single biggest limit on anything the app says: garbage-in is undetectable.
 

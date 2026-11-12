@@ -9,9 +9,9 @@
 // review always sees the landing-page data as it actually is.
 
 import { readFileSync } from "node:fs";
-import { calculateMetrics, HIGH_INCOME_THRESHOLD } from "../src/utils/calculateMetrics.js";
+import { calculateMetrics, HIGH_INCOME_THRESHOLD, isLowIncomeProfile } from "../src/utils/calculateMetrics.js";
 
-export { HIGH_INCOME_THRESHOLD };
+export { HIGH_INCOME_THRESHOLD, isLowIncomeProfile };
 
 const JSX_URL = new URL("../src/TaxVista_Step1.jsx", import.meta.url);
 
@@ -32,7 +32,7 @@ export function parseNum(v) {
 }
 
 // ── DEMO_CASES extraction (JSX 1709–1769) ───────────────────────────────────
-function buildDemoCase(id, label, summary, entries) {
+function buildDemoCase(id, label, summary, entries, note = null) {
   const forms = {};
   const data = {};
   entries.forEach(({ offset, form, fields }) => {
@@ -41,7 +41,7 @@ function buildDemoCase(id, label, summary, entries) {
     data[y] = fields;
   });
   const years = entries.map(e => MOST_RECENT_TAX_YEAR - e.offset).sort((a, b) => a - b);
-  return { id, label, summary, years, forms, data };
+  return { id, label, summary, note, years, forms, data };
 }
 
 export function loadDemoCases() {
@@ -109,9 +109,12 @@ export function collectYears(years, forms, data) {
 
 // ── Metrics loop with cross-year compare (JSX 1967–1989) ────────────────────
 export function runMetrics(collected) {
+  // Low-income profile gate (rule documented at isLowIncomeProfile in src/utils/calculateMetrics.js)
+  const lowIncome = isLowIncomeProfile(collected.map(c => c.summary));
   const computedMetrics = [];
   for (let i = 0; i < collected.length; i++) {
     const compare = {};
+    if (lowIncome) compare.lowIncomeProfile = true;
     if (i > 0 && computedMetrics[i - 1]) {
       compare.priorETR    = computedMetrics[i - 1].effectiveTaxRate;
       compare.priorDE     = computedMetrics[i - 1].deductionEfficiency;
@@ -139,6 +142,7 @@ export function runPipeline(collectedIn) {
   const results = [...collectedIn].sort((a, b) => a.year - b.year);
   const metrics = runMetrics(results);
   const metricMap = Object.fromEntries(results.map((r, i) => [r.year, metrics[i]]));
+  const lowIncomeProfile = isLowIncomeProfile(results.map(r => r.summary));
 
   // trendData (JSX 2031–2039)
   const trendData = metrics.map((m, i) => ({
@@ -163,6 +167,23 @@ export function runPipeline(collectedIn) {
     const gainsDelta     = last.capitalGainsPct - first.capitalGainsPct;
     const lowBase        = first.totalIncome != null && first.totalIncome < 10000;
     const items = [];
+    // Low-income profile branch (JSX trendInsights)
+    if (lowIncomeProfile) {
+      const _d = (v) => "$" + Math.round(v).toLocaleString();
+      if (first.totalIncome != null && last.totalIncome != null) {
+        items.push({ text: incomeGrowth != null && !lowBase
+          ? `Gross income ${incomeGrowth >= 0 ? "↑" : "↓"} ${Math.abs(incomeGrowth * 100).toFixed(0)}% cumulatively from ${first.year} to ${last.year}.`
+          : `Total income was ${_d(first.totalIncome)} in ${first.year} and ${_d(last.totalIncome)} in ${last.year}.`,
+          metric: "income", type: "income_growth" });
+      }
+      if (first.totalTax != null && last.totalTax != null) {
+        items.push({ text: trendData.every(t => t.totalTax === 0)
+          ? "Total tax was $0 in every year analyzed."
+          : `Total tax was ${_d(first.totalTax)} in ${first.year} and ${_d(last.totalTax)} in ${last.year}.`,
+          metric: "tax", type: "tax_efficiency" });
+      }
+      return items;
+    }
     const lastFullResult = results.find(r => r.year === last.year);
     const lastCapGains  = lastFullResult?.income?.capitalGains ?? 0;
     const lastTotalInc  = last.totalIncome || 1;
@@ -368,6 +389,18 @@ export function runPipeline(collectedIn) {
       implication = `At ${cagrPct}% annualized decline, verify that tax withholding and expense structure have adjusted proportionally. Over-withholding on a shrinking base accelerates after-tax erosion.`;
       note = `Income is trending downward at ${cagrPct}% annualized. Priority shifts to preserving current after-tax income: verify withholding is accurate, claim all eligible deductions, and evaluate whether income sources can be restructured.`;
     }
+    // Low-income profile override (JSX strategyPhase)
+    if (lowIncomeProfile) {
+      const zeroTaxYears = trendData.filter(t => t.totalTax === 0).length;
+      const zeroTaxText = `Total tax (Line 24) was $0 in ${zeroTaxYears} of ${years} years`;
+      characteristics = [
+        lowBase ? "Income started below $10,000, so growth percentages are not shown" : `${(cagr * 100).toFixed(1)}% average yearly change in ${incomeCagr != null ? "total income" : "after-tax income"}`,
+        zeroTaxText,
+        latestDE != null ? `Standard/itemized deduction covers ${(latestDE * 100).toFixed(1)}% of total income in ${_tdN?.year}` : "Deduction data unavailable",
+      ];
+      implication = "Total tax (Line 24) does not include refundable credits such as the Earned Income Tax Credit; those are reported as payments.";
+      note = `${zeroTaxText}.`;
+    }
     if (metrics.some(m => (m?.falseSignals ?? []).some(s => s.flag === "ONE_TIME_EVENT"))) {
       phase = "Event-Driven Income";
       note = "Income growth this period includes a significant one-time capital event. This may not reflect your ongoing earnings trajectory.";
@@ -397,6 +430,7 @@ export function runPipeline(collectedIn) {
     const _ps = m.primarySignal;
     const _psOverride = _ps && (_ps.severity === "CRITICAL" || _ps.severity === "HIGH");
     const etrLabel  = etr == null ? null
+      : lowIncomeProfile ? (_psOverride ? _ps.override : null)
       : _psOverride ? _ps.override
       : etr > 0.25 ? "high tax burden relative to income"
       : etr > 0.15 ? "moderate burden, optimization possible"
@@ -410,13 +444,18 @@ export function runPipeline(collectedIn) {
     const deIncomeYoY  = ti != null && tiPriorForDe > 0 ? (ti - tiPriorForDe) / tiPriorForDe : null;
     const deIsContracting = deIncomeYoY != null && deIncomeYoY < -0.05;
     const deLabel  = de == null ? null
+      : lowIncomeProfile ? `${dePct} of total income covered by the standard/itemized deduction`
       : de > 0.2 && deIsContracting ? `${dePct} — high ratio reflects contracted income, not active sheltering`
       : de > 0.2 ? `${dePct}, strong — income effectively sheltered`
       : de > 0.1 && deIsContracting ? `${dePct} — elevated by income contraction, not optimization`
       : de > 0.1 ? `${dePct}, moderate share of income sheltered by the standard/itemized deduction`
       : deIsHighIncome ? `${dePct} (standard deduction is flat at this income — this ratio isn't moved by IRA/HSA/401k contributions)`
       : `${dePct}, limited — most income taxed without offsets`;
-    return { year, etr, de, ati, etrDelta, etrRising, etrLabel, deLabel, atiGrowth, tti: m.taxToIncome };
+    // Strategy-bar tax segment (JSX): "Total tax: $0" replaces the two percentages when Line 24 is $0.
+    const tax = r.summary?.totalTax ?? null;
+    const taxSegment = tax === 0 ? "Total tax: $0"
+      : m.taxToIncome != null ? `Tax rate: ${(m.taxToIncome * 100).toFixed(1)}% of total income${etr != null ? ` (${(etr * 100).toFixed(1)}% effective)` : ""}` : null;
+    return { year, etr, de, ati, etrDelta, etrRising, etrLabel, deLabel, atiGrowth, tti: m.taxToIncome, tax, taxSegment };
   };
 
   // Why engine (JSX 2662–2708)
@@ -435,6 +474,12 @@ export function runPipeline(collectedIn) {
     const etrPrior = mPrior?.effectiveTaxRate;
     const etrDelta = etr != null && etrPrior != null ? etr - etrPrior : null;
     const atm      = m.afterTaxMargin;
+    if (lowIncomeProfile) {
+      const plain = [];
+      if (de != null) plain.push(`the standard/itemized deduction covers ${(de * 100).toFixed(1)}% of total income`);
+      if (r.summary?.totalTax === 0 && r.summary?.taxableIncome > 0) plain.push(`total tax (Line 24) is $0 on $${Math.round(r.summary.taxableIncome).toLocaleString()} of taxable income`);
+      return plain;
+    }
     const bullets = [];
     const whyIsHighIncome = ti != null && ti > HIGH_INCOME_THRESHOLD;
     if (ti && tiPrior && etrDelta != null && etrDelta > 0.01) {
@@ -464,6 +509,7 @@ export function runPipeline(collectedIn) {
 
   // Peak-risk year (JSX 2710–2719)
   const peakRiskYear = (() => {
+    if (lowIncomeProfile) return null;
     if (results.length < 3) return null;
     const peakIncYear = results.reduce((a, b) => (b.summary?.totalIncome ?? 0) > (a.summary?.totalIncome ?? 0) ? b : a).year;
     const etrVals = results.map(r => ({ y: r.year, e: metricMap[r.year]?.effectiveTaxRate })).filter(v => v.e != null);
@@ -515,8 +561,10 @@ export function runPipeline(collectedIn) {
     if (_latestM?.deductionEfficiency != null && _latestM.deductionEfficiency < 0.1) _tags.push({ text: "Low Deduction Ratio", cls: "warn" });
     else if (_latestM?.deductionEfficiency != null && _latestM.deductionEfficiency > 0.2) _tags.push({ text: "Strong Deductions", cls: "pos" });
     if (_latestM?.afterTaxMargin != null && _latestM.afterTaxMargin > 0.8) _tags.push({ text: "Strong Take-Home", cls: "pos" });
+    if (lowIncomeProfile) _tags.length = 0;
     const _headline = _tags.length > 0 ? _tags.slice(0, 2).map(t => t.text.toUpperCase()).join(" · ") : "FINANCIAL OVERVIEW";
     const _explain = (() => {
+      if (lowIncomeProfile) return "Summary of the income and tax figures you entered.";
       if (incomeCagr != null && incomeCagr > 0.12 && taxRateDelta != null && taxRateDelta > 0.02) return "Income rising fast, but tax efficiency is not keeping pace.";
       if (incomeCagr != null && incomeCagr > 0.12) return "Income growing rapidly — early optimization has the highest lifetime impact.";
       if (taxRateDelta != null && taxRateDelta > 0.02) return "Tax burden increasing — more income is being lost to taxes.";
@@ -525,6 +573,7 @@ export function runPipeline(collectedIn) {
       return "Review your income structure and tax efficiency below.";
     })();
     const _impact = (() => {
+      if (lowIncomeProfile) return null;
       if (taxRateDelta != null && taxRateDelta > 0.02 && incomeCagr != null && incomeCagr > 0.1) return "Without adjustment, taxes will scale faster than income growth.";
       if (_latestM?.effectiveTaxRate != null && _latestM.effectiveTaxRate > 0.2) return "High tax burden — over 20% of income going to federal tax.";
       if (_latestM?.deductionEfficiency != null && _latestM.deductionEfficiency < 0.08) return "Almost no taxable income reduced through deductions.";
@@ -540,13 +589,16 @@ export function runPipeline(collectedIn) {
     if (incomeCagr != null && incomeCagr > 0.08) _actions.push({ action: "Shift income mix toward tax-advantaged sources", reason: "Capital gains and qualified dividends are taxed at 0–20% vs ordinary rates of 22–37%." });
     if (_actions.length === 0) _actions.push({ action: "Conduct annual deduction and contribution audit", reason: "Ensure all eligible deductions are claimed and pre-tax contributions are near annual limits." });
 
+    if (lowIncomeProfile) _actions.length = 0;
     const _proseParts = [];
+    const _zeroTaxLatest = _latestR?.summary?.totalTax === 0;
     if (_latestR && _latestM) {
-      _proseParts.push(`In ${_latestR.year}, you earned ${_fmtD(_latestR.summary?.totalIncome)} in total income and kept ${_fmtD(_latestM.afterTaxIncome)} after federal taxes — an effective tax rate of ${_fmtP(_latestM.effectiveTaxRate)} (based on taxable income)${_latestM.afterTaxMargin != null ? `, with an after-tax margin (share of total income kept after tax) of ${_fmtP(_latestM.afterTaxMargin)}` : ""}.`);
+      if (_zeroTaxLatest) _proseParts.push(`In ${_latestR.year}, you reported ${_fmtD(_latestR.summary?.totalIncome)} in total income and $0 in total tax (Line 24).`);
+      else _proseParts.push(`In ${_latestR.year}, you earned ${_fmtD(_latestR.summary?.totalIncome)} in total income and kept ${_fmtD(_latestM.afterTaxIncome)} after federal taxes — an effective tax rate of ${_fmtP(_latestM.effectiveTaxRate)} (based on taxable income)${_latestM.afterTaxMargin != null ? `, with an after-tax margin (share of total income kept after tax) of ${_fmtP(_latestM.afterTaxMargin)}` : ""}.`);
       if (_multi && taxRateDelta != null && Math.abs(taxRateDelta) > 0.01) {
         _proseParts.push(`Over ${_first.year}–${_last.year}, your effective tax rate ${taxRateDelta > 0 ? "increased" : "decreased"} by ${Math.abs(taxRateDelta * 100).toFixed(1)} percentage points${_lb ? " as income moved from a near-zero base into taxable brackets" : ""}.`);
       }
-      if (_latestM.deductionEfficiency != null && _latestM.deductionEfficiency < 0.1) {
+      if (!lowIncomeProfile && _latestM.deductionEfficiency != null && _latestM.deductionEfficiency < 0.1) {
         _proseParts.push(`Below-AGI deduction ratio is low at ${(_latestM.deductionEfficiency * 100).toFixed(1)}% — this reflects the standard/itemized deduction only; it doesn't move with above-the-line contributions like 401k, IRA, or HSA.`);
       }
     }
@@ -555,30 +607,43 @@ export function runPipeline(collectedIn) {
     if (_multi) {
       const fi = _first.summary?.totalIncome, li = _last.summary?.totalIncome;
       if (fi && li) { if (_lb) { _incomeBullets.push(`Income expanded from ${_fmtD(fi)} (${_first.year}) to ${_fmtD(li)} (${_last.year}). The starting base was below $10,000, which distorts percentage-based metrics.`); } else { const g = ((li - fi) / fi * 100).toFixed(0); _incomeBullets.push(`Total income: ${_fmtD(fi)} (${_first.year}) → ${_fmtD(li)} (${_last.year}) — ${g}% total change.`); } }
-      if (incomeCagr != null && !_lb) _incomeBullets.push(`Annualized growth rate: ${(incomeCagr * 100).toFixed(1)}%. ${incomeCagr > 0.2 ? "Exceptionally fast — sustainability should be monitored." : incomeCagr > 0.08 ? "Above-average growth creating compounding value." : incomeCagr > 0 ? "Modest growth near inflation levels." : "Income contracting in real terms."}`);
+      if (incomeCagr != null && !_lb && lowIncomeProfile) _incomeBullets.push(`Annualized growth rate: ${(incomeCagr * 100).toFixed(1)}%.`);
+      else if (incomeCagr != null && !_lb) _incomeBullets.push(`Annualized growth rate: ${(incomeCagr * 100).toFixed(1)}%. ${incomeCagr > 0.2 ? "Exceptionally fast — sustainability should be monitored." : incomeCagr > 0.08 ? "Above-average growth creating compounding value." : incomeCagr > 0 ? "Modest growth near inflation levels." : "Income contracting in real terms."}`);
       else if (_lb) _incomeBullets.push(`Low-base distortion: ${_first.year} income of ${_fmtD(_first.summary?.totalIncome)} suppresses percentage-based metrics.`);
       const incs = _sorted.map(r => r.summary?.totalIncome).filter(v => v != null);
       if (incs.length >= 3) { const yoy = incs.slice(1).map((v, i) => `${_sorted[i].year}→${_sorted[i+1].year}: ${incs[i] > 0 ? ((v - incs[i]) / incs[i] * 100).toFixed(0) + "%" : "—"}`).join("; "); _incomeBullets.push(`Year-over-year: ${yoy}.`); }
     } else if (_first.summary?.totalIncome) _incomeBullets.push(`Single-year total income: ${_fmtD(_first.summary.totalIncome)}.`);
-    if (_multi) {
+    if (_multi && lowIncomeProfile) {
+      const etrVals = _sorted.map(r => ({ y: r.year, e: metricMap[r.year]?.effectiveTaxRate })).filter(x => x.e != null);
+      if (etrVals.length >= 2) _taxBullets.push(`Effective tax rate: ${_fmtP(etrVals[0].e)} (${etrVals[0].y}) → ${_fmtP(etrVals[etrVals.length-1].e)} (${etrVals[etrVals.length-1].y}).`);
+      if (_first.summary?.totalTax != null && _last.summary?.totalTax != null) _taxBullets.push(`Total tax: ${_fmtD(_first.summary.totalTax)} (${_first.year}) → ${_fmtD(_last.summary.totalTax)} (${_last.year}).`);
+    } else if (_multi) {
       const etrVals = _sorted.map(r => ({ y: r.year, e: metricMap[r.year]?.effectiveTaxRate })).filter(x => x.e != null);
       if (etrVals.length >= 2) _taxBullets.push(`Effective tax rate: ${_fmtP(etrVals[0].e)} (${etrVals[0].y}) → ${_fmtP(etrVals[etrVals.length-1].e)} (${etrVals[etrVals.length-1].y}). ${etrVals[etrVals.length-1].e > 0.25 ? "Current rate is high — wage-heavy in upper brackets." : etrVals[etrVals.length-1].e > 0.15 ? "Moderate burden at current level." : "Current rate is relatively low."}`);
       if (taxRateDelta != null) { if (taxRateDelta > 0.02) _taxBullets.push(`Rate increased ${(taxRateDelta * 100).toFixed(1)}pp${_lb ? " — driven by income entering taxable brackets from near-zero base." : " — income outpacing deduction scaling."}`); else if (taxRateDelta < -0.02) _taxBullets.push(`Rate decreased ${Math.abs(taxRateDelta * 100).toFixed(1)}pp — favorable shift.`); else _taxBullets.push(`Rate stable (${(taxRateDelta * 100).toFixed(1)}pp change).`); }
     } else if (_mFirst?.effectiveTaxRate != null) _taxBullets.push(`Effective tax rate: ${_fmtP(_mFirst.effectiveTaxRate)}.`);
-    if (_multi) { const fa = _mFirst?.afterTaxIncome, la = _mLast?.afterTaxIncome, fi2 = _first.summary?.totalIncome, li2 = _last.summary?.totalIncome; if (fa && la && fi2 && li2 && fi2 > 0 && fa > 0) { const id = li2 - fi2, ad = la - fa; if (id > 0 && ad < 0) { _dragBullets.push(`Over ${_first.year}–${_last.year}: gross income rose ${_fmtD(id)} but after-tax income fell ${_fmtD(-ad)} — taxes grew faster than income over the period.`); } else if (id > 0 && ad > id) { _dragBullets.push(`Over ${_first.year}–${_last.year}: gross income rose ${_fmtD(id)} and total tax fell ${_fmtD(ad - id)}, so after-tax income grew by more than gross income.`); } else if (id > 0 && (id - ad) / id >= 0.05) { const mr = (id - ad) / id; _dragBullets.push(`Over ${_first.year}–${_last.year}: income +${_fmtD(id)}, after-tax +${_fmtD(ad)}. Taxes absorbed ${_fmtD(id - ad)} of income growth (${(mr * 100).toFixed(0)}%). Without optimization, this leakage will compound as income rises.`); _dragBullets.push(`Per $1.00 earned: $${mr.toFixed(2)} to taxes, $${(1 - mr).toFixed(2)} retained (${(mr * 100).toFixed(0)}% absorption rate).`); } } const ms = _sorted.map(r => ({ y: r.year, m: metricMap[r.year]?.afterTaxMargin })).filter(x => x.m != null); if (ms.length >= 2) { const d = ms[ms.length-1].m - ms[0].m; if (Math.abs(d) > 0.02) _dragBullets.push(`After-tax margin ${d > 0 ? "improved" : "declined"} from ${_fmtP(ms[0].m)} to ${_fmtP(ms[ms.length-1].m)}.`); } }
+    if (_multi && !lowIncomeProfile) { const fa = _mFirst?.afterTaxIncome, la = _mLast?.afterTaxIncome, fi2 = _first.summary?.totalIncome, li2 = _last.summary?.totalIncome; if (fa && la && fi2 && li2 && fi2 > 0 && fa > 0) { const id = li2 - fi2, ad = la - fa; if (id > 0 && ad < 0) { _dragBullets.push(`Over ${_first.year}–${_last.year}: gross income rose ${_fmtD(id)} but after-tax income fell ${_fmtD(-ad)} — taxes grew faster than income over the period.`); } else if (id > 0 && ad > id) { _dragBullets.push(`Over ${_first.year}–${_last.year}: gross income rose ${_fmtD(id)} and total tax fell ${_fmtD(ad - id)}, so after-tax income grew by more than gross income.`); } else if (id > 0 && (id - ad) / id >= 0.05) { const mr = (id - ad) / id; _dragBullets.push(`Over ${_first.year}–${_last.year}: income +${_fmtD(id)}, after-tax +${_fmtD(ad)}. Taxes absorbed ${_fmtD(id - ad)} of income growth (${(mr * 100).toFixed(0)}%). Without optimization, this leakage will compound as income rises.`); _dragBullets.push(`Per $1.00 earned: $${mr.toFixed(2)} to taxes, $${(1 - mr).toFixed(2)} retained (${(mr * 100).toFixed(0)}% absorption rate).`); } } const ms = _sorted.map(r => ({ y: r.year, m: metricMap[r.year]?.afterTaxMargin })).filter(x => x.m != null); if (ms.length >= 2) { const d = ms[ms.length-1].m - ms[0].m; if (Math.abs(d) > 0.02) _dragBullets.push(`After-tax margin ${d > 0 ? "improved" : "declined"} from ${_fmtP(ms[0].m)} to ${_fmtP(ms[ms.length-1].m)}.`); } }
     if (_multi) {
       if (_mFirst?.afterTaxIncome && _mLast?.afterTaxIncome) _afterTaxBullets.push(`After-tax income: ${_fmtD(_mFirst.afterTaxIncome)} (${_first.year}) → ${_fmtD(_mLast.afterTaxIncome)} (${_last.year}).`);
-      if (_mLast?.afterTaxMargin != null) _afterTaxBullets.push(`${_last.year} after-tax margin: ${_fmtP(_mLast.afterTaxMargin)} of total income kept after tax — ${_mLast.afterTaxMargin > 0.85 ? "strong" : _mLast.afterTaxMargin > 0.7 ? "moderate" : "significant tax drag"}.`);
+      if (_mLast?.afterTaxMargin != null && lowIncomeProfile) _afterTaxBullets.push(`${_last.year} after-tax margin: ${_fmtP(_mLast.afterTaxMargin)} (total income minus total tax, as a share of total income).`);
+      else if (_mLast?.afterTaxMargin != null) _afterTaxBullets.push(`${_last.year} after-tax margin: ${_fmtP(_mLast.afterTaxMargin)} of total income kept after tax — ${_mLast.afterTaxMargin > 0.85 ? "strong" : _mLast.afterTaxMargin > 0.7 ? "moderate" : "significant tax drag"}.`);
     } else if (_mFirst?.afterTaxIncome != null) _afterTaxBullets.push(`After-tax income: ${_fmtD(_mFirst.afterTaxIncome)}, margin: ${_fmtP(_mFirst.afterTaxMargin)}.`);
     {
       const vLast = _incOf(_last); const tLast = vLast.wages + vLast.capitalGains + vLast.dividends + vLast.interest + vLast.other;
-      if (tLast > 0) { const wL = vLast.wages / tLast; _compBullets.push(`${_last.year}: ${wL >= 0.95 ? "Entirely W-2 wages — ordinary rates apply" : wL >= 0.8 ? `${(wL*100).toFixed(0)}% wages, ${((1-wL)*100).toFixed(0)}% investment` : `Mixed — ${(wL*100).toFixed(0)}% wages, ${((1-wL)*100).toFixed(0)}% investment/other`}.`); }
-      if (_multi) { const vF = _incOf(_first); const tF = vF.wages + vF.capitalGains + vF.dividends + vF.interest + vF.other; if (tF > 0 && tLast > 0) { const wF = vF.wages / tF; const wL2 = vLast.wages / tLast; if (Math.abs(wL2 - wF) > 0.05) _compBullets.push(`Wage concentration ${wL2 > wF ? "increased" : "decreased"} from ${(wF*100).toFixed(0)}% to ${(wL2*100).toFixed(0)}% over the period.`); else if (wL2 >= 0.95 && wF >= 0.95) _compBullets.push("Income remains fully W-2 across all years — limited tax flexibility."); } }
+      if (tLast > 0 && lowIncomeProfile) { _compBullets.push(`${_last.year}: ${((vLast.wages / tLast) * 100).toFixed(0)}% of the income sources entered are W-2 wages.`); }
+      else if (tLast > 0) { const wL = vLast.wages / tLast; _compBullets.push(`${_last.year}: ${wL >= 0.95 ? "Entirely W-2 wages — ordinary rates apply" : wL >= 0.8 ? `${(wL*100).toFixed(0)}% wages, ${((1-wL)*100).toFixed(0)}% investment` : `Mixed — ${(wL*100).toFixed(0)}% wages, ${((1-wL)*100).toFixed(0)}% investment/other`}.`); }
+      if (_multi && !lowIncomeProfile) { const vF = _incOf(_first); const tF = vF.wages + vF.capitalGains + vF.dividends + vF.interest + vF.other; if (tF > 0 && tLast > 0) { const wF = vF.wages / tF; const wL2 = vLast.wages / tLast; if (Math.abs(wL2 - wF) > 0.05) _compBullets.push(`Wage concentration ${wL2 > wF ? "increased" : "decreased"} from ${(wF*100).toFixed(0)}% to ${(wL2*100).toFixed(0)}% over the period.`); else if (wL2 >= 0.95 && wF >= 0.95) _compBullets.push("Income remains fully W-2 across all years — limited tax flexibility."); } }
     }
-    if (_mLast?.deductionEfficiency != null) { const d = _mLast.deductionEfficiency; _dedBullets.push(`${_last.year}: ${_fmtP(d)} of total income offset by the standard/itemized deduction — ${d > 0.2 ? "strong sheltering" : d > 0.1 ? "moderate" : "low; this ratio isn't moved by 401k, IRA, or HSA contributions"}.`); }
+    if (_mLast?.deductionEfficiency != null && lowIncomeProfile) { _dedBullets.push(`${_last.year}: ${_fmtP(_mLast.deductionEfficiency)} of total income offset by the standard/itemized deduction.`); }
+    else if (_mLast?.deductionEfficiency != null) { const d = _mLast.deductionEfficiency; _dedBullets.push(`${_last.year}: ${_fmtP(d)} of total income offset by the standard/itemized deduction — ${d > 0.2 ? "strong sheltering" : d > 0.1 ? "moderate" : "low; this ratio isn't moved by 401k, IRA, or HSA contributions"}.`); }
     if (_multi && _mFirst?.deductionEfficiency != null && _mLast?.deductionEfficiency != null) { const d = _mLast.deductionEfficiency - _mFirst.deductionEfficiency; if (Math.abs(d) > 0.03) _dedBullets.push(`Below-AGI deduction ratio ${d > 0 ? "increased" : "decreased"} by ${Math.abs(d * 100).toFixed(1)}pp over ${_first.year}–${_last.year}.`); }
-    if (_multi) { if (_lb && incomeCagr != null && incomeCagr > 0.1 && taxRateDelta != null && taxRateDelta > 0.03) _summaryBullets.push("Income transitioned from minimal base into taxable territory. Window for establishing tax-efficient habits is now."); else if (incomeCagr != null && incomeCagr > 0.1 && taxRateDelta != null && taxRateDelta > 0.03) _summaryBullets.push("Income growing aggressively but tax burden growing disproportionately."); else if (incomeCagr != null && incomeCagr < 0) _summaryBullets.push("Income contracting — shift to defensive optimization."); if (_mLast?.deductionEfficiency != null && _mLast.deductionEfficiency < 0.08) _summaryBullets.push(`Below-AGI deduction ratio of ${_fmtP(_mLast.deductionEfficiency)} is the largest gap between total income and taxable income this year.`); if (_mLast?.afterTaxMargin != null) _summaryBullets.push(`Retention: ${_fmtP(_mLast.afterTaxMargin)} — $${(_mLast.afterTaxMargin).toFixed(2)} kept per $1.00 earned.`); }
+    if (_multi && !lowIncomeProfile) { if (_lb && incomeCagr != null && incomeCagr > 0.1 && taxRateDelta != null && taxRateDelta > 0.03) _summaryBullets.push("Income transitioned from minimal base into taxable territory. Window for establishing tax-efficient habits is now."); else if (incomeCagr != null && incomeCagr > 0.1 && taxRateDelta != null && taxRateDelta > 0.03) _summaryBullets.push("Income growing aggressively but tax burden growing disproportionately."); else if (incomeCagr != null && incomeCagr < 0) _summaryBullets.push("Income contracting — shift to defensive optimization."); if (_mLast?.deductionEfficiency != null && _mLast.deductionEfficiency < 0.08) _summaryBullets.push(`Below-AGI deduction ratio of ${_fmtP(_mLast.deductionEfficiency)} is the largest gap between total income and taxable income this year.`); if (_mLast?.afterTaxMargin != null) _summaryBullets.push(`Retention: ${_fmtP(_mLast.afterTaxMargin)} — $${(_mLast.afterTaxMargin).toFixed(2)} kept per $1.00 earned.`); }
     const _wtmBullets = [];
+    if (lowIncomeProfile) {
+      const _zeroYrs = _sorted.filter(r => r.summary?.totalTax === 0).length;
+      if (_zeroYrs > 0) _wtmBullets.push(`Total tax (Line 24) was $0 in ${_zeroYrs} of ${_sorted.length} year${_sorted.length !== 1 ? "s" : ""}.`);
+      _wtmBullets.push("Total tax does not include refundable credits such as the Earned Income Tax Credit. Those are reported as payments and can produce a refund even when total tax is $0.");
+    } else {
     if (incomeCagr != null && incomeCagr > 0.1 && taxRateDelta != null && taxRateDelta > 0.01) _wtmBullets.push(`Effective tax rate rising ${(taxRateDelta * 100).toFixed(1)}pp while income grows — entering higher tax exposure phase.`);
     else if (incomeCagr != null && incomeCagr > 0.1 && !_incomeRoseTaxFell) _wtmBullets.push(`Income at ${_latestR ? _fmtD(_latestR.summary?.totalIncome) : "current level"} — tax drag will compound without deduction scaling.`);
     if (taxRateDelta != null && taxRateDelta > 0.02) _wtmBullets.push(`The ${(taxRateDelta * 100).toFixed(1)}pp rate increase means take-home margin will continue to compress without structural changes.`);
@@ -592,6 +657,7 @@ export function runPipeline(collectedIn) {
       _wtmBullets.push("Below-AGI deduction ratio is low — that specifically reflects the standard/itemized deduction, not above-the-line contributions.");
       _wtmBullets.push("What to do next: (1) Evaluate whether itemizing would beat the standard deduction. (2) Separately, review 401k, HSA, and IRA contribution levels — these reduce your overall tax bill but won't change this ratio. (3) Review deduction strategy annually as income scales.");
     }
+    } // end !lowIncomeProfile
     return {
       tags: _tags, headline: _headline, explain: _explain, impact: _impact, actions: _actions, prose: _proseParts,
       incomeBullets: _incomeBullets, taxBullets: _taxBullets, dragBullets: _dragBullets, afterTaxBullets: _afterTaxBullets,
@@ -599,8 +665,78 @@ export function runPipeline(collectedIn) {
     };
   })();
 
+  // Vertical tab "Analysis Insight Engine" (JSX vInsights) — sentence parts joined to plain text.
+  const verticalInsights = (year) => {
+    const vResult = results.find(r => r.year === year);
+    const vMetric = metricMap[year];
+    if (!vMetric) return [];
+    const ins = [];
+    const vFalseSignals = new Set((vMetric.falseSignals ?? []).map(s => s.flag));
+    const vHasOneTimeEvent    = vFalseSignals.has("ONE_TIME_EVENT");
+    const vHasIncomeCollapse  = vFalseSignals.has("INCOME_COLLAPSE");
+    const vHasFalseEfficiency = vFalseSignals.has("FALSE_EFFICIENCY");
+    if (lowIncomeProfile) {
+      if (vMetric.effectiveTaxRate != null) {
+        if (vResult?.summary?.totalTax === 0) ins.push("Total tax: $0 — the effective tax rate is 0% this year");
+        else ins.push(`Effective tax rate: ${(vMetric.effectiveTaxRate * 100).toFixed(1)}% — total tax ÷ taxable income`);
+      }
+      const b = vMetric.incomeBreakdown;
+      if (b && b.wagesPct != null) {
+        const inv = (b.capitalGainsPct ?? 0) + (b.interestPct ?? 0) + (b.dividendsPct ?? 0);
+        ins.push(`Investment income: ${(inv * 100).toFixed(1)}% of the income sources entered (interest, dividends and capital gain)`);
+      }
+      if (vMetric.deductionEfficiency != null) ins.push(`Below-AGI deduction ratio: ${(vMetric.deductionEfficiency * 100).toFixed(1)}% — the share of total income covered by the standard/itemized deduction`);
+      return ins;
+    }
+    const validRates = metrics.filter(m => m?.effectiveTaxRate != null);
+    const avgETR = validRates.length > 1 ? validRates.reduce((s, m) => s + m.effectiveTaxRate, 0) / validRates.length : null;
+    if (vMetric.effectiveTaxRate != null) {
+      const etr = vMetric.effectiveTaxRate;
+      const etrPct = (etr * 100).toFixed(1);
+      if (avgETR != null) {
+        const diff = etr - avgETR;
+        const avgPct = (avgETR * 100).toFixed(1);
+        const diffPct = Math.abs(diff * 100).toFixed(1);
+        if (Math.abs(diff) < 0.005) ins.push(`Effective tax rate: ${etrPct}% — in line with ${validRates.length}-year average (${avgPct}%), no meaningful change year-over-year`);
+        else if (diff > 0) ins.push(`Effective tax rate: ${etrPct}% — increased by ${diffPct} percentage points compared to the ${validRates.length}-year average (${avgPct}%) — higher burden; pre-tax contributions or additional deductions could reduce this`);
+        else ins.push(`Effective tax rate: ${etrPct}% — decreased by ${diffPct} percentage points compared to the ${validRates.length}-year average (${avgPct}%) — measurable improvement in tax efficiency`);
+      } else {
+        const note = etr > 0.25 ? `high burden at ${etrPct}% — 401k / IRA contributions are the primary lever to reduce this`
+          : etr > 0.15 ? `moderate at ${etrPct}% — pre-tax contributions could lower this further`
+          : `${etrPct}% is well-managed — majority of taxable income retained`;
+        ins.push(`Effective tax rate: ${etrPct}% — ${note}`);
+      }
+      if (vHasOneTimeEvent && vMetric.effectiveTaxRate > 0.25) ins.push("Note: high effective tax rate this year reflects one-time capital gains taxed at elevated rates — not indicative of your typical tax burden.");
+    }
+    const investPct = (vMetric.incomeBreakdown?.capitalGainsPct ?? 0) + (vMetric.incomeBreakdown?.interestPct ?? 0) + (vMetric.incomeBreakdown?.dividendsPct ?? 0);
+    if (vMetric.incomeBreakdown) {
+      const investStr = (investPct * 100).toFixed(1) + "%";
+      if (investPct < -0.01) {
+        ins.push(`Investment income: net loss (${investStr}) — capital losses exceeded investment gains this year; this reduces taxable income but reflects portfolio decline`);
+        if (vMetric.isLossDriven) ins.push("This improvement in tax efficiency is not sustainable and does not reflect underlying financial strength — it is driven by portfolio losses, not tax optimization.");
+      } else if (investPct < 0.05) ins.push(`Investment income: ${investStr} — predominantly wage income; highest marginal rates apply — shift toward capital gains / dividends improves long-term tax efficiency`);
+      else if (investPct < 0.3) ins.push(`Investment income: ${investStr} — partial lower-rate exposure; growing this share reduces effective rate over time`);
+      else if (vHasOneTimeEvent) ins.push(`Capital gains represent ${investStr} of income this year, driven by a one-time event rather than recurring investment income`);
+      else ins.push(`Investment income: ${investStr} — strong lower-rate mix (capital gains + dividends); structural tax advantage — protect and maintain`);
+    }
+    if (vMetric.deductionEfficiency != null) {
+      const de = vMetric.deductionEfficiency;
+      const dePct = (de * 100).toFixed(1) + "%";
+      if (de < 0.1) ins.push(`Below-AGI deduction ratio: ${dePct} — a small share of total income is sheltered by the standard/itemized deduction; this ratio doesn't reflect IRA, HSA, or 401k contributions, which live above AGI`);
+      else if (de < 0.2) ins.push(`Below-AGI deduction ratio: ${dePct} — reflects your standard/itemized deduction relative to total income`);
+      else {
+        const collapseOverride = (vHasIncomeCollapse || vHasFalseEfficiency) ? " — high ratio partly reflects lower income base — verify this holds as income recovers" : null;
+        const lowIncomeCaveat = !collapseOverride && (vResult?.summary?.totalIncome ?? 0) < 50000 && de > 0.25 ? " (note: this high efficiency partly reflects the lower income base — it may not persist as income scales)" : "";
+        ins.push(`Below-AGI deduction ratio: ${dePct}${collapseOverride ?? ` — a large share of total income is sheltered by the standard/itemized deduction${lowIncomeCaveat}`}`);
+      }
+    }
+    return ins;
+  };
+
   return {
     results, metrics, metricMap, trendData,
+    lowIncomeProfile,
+    verticalInsights: Object.fromEntries(results.map(r => [r.year, verticalInsights(r.year)])),
     trendInsights, overriddenInsights,
     incomeCagr, afterTaxCagr, taxRateDelta, lowBase: _lowBase,
     strategyPhase, overviewSentence,
@@ -642,5 +778,16 @@ export function collectNarrative(p) {
     st.prose.forEach(t => out.push({ surface: "strategy.prose", year: null, text: t }));
     for (const k of ["incomeBullets", "taxBullets", "dragBullets", "afterTaxBullets", "compBullets", "dedBullets", "summaryBullets", "wtmBullets"]) st[k].forEach(t => out.push({ surface: `strategy.${k}`, year: null, text: t }));
   }
+  return out;
+}
+
+// Everything collectNarrative() returns PLUS the surfaces it has never covered (Vertical-tab insight
+// sentences, the strategy-bar tax segment, print tags). Used by the low-income wording checks, which
+// must see every sentence. Kept separate so collectNarrative()'s output for existing cases is unchanged.
+export function collectAllText(p) {
+  const out = collectNarrative(p);
+  for (const [y, list] of Object.entries(p.verticalInsights ?? {})) list.forEach(t => out.push({ surface: "vertical.insight", year: Number(y), text: t }));
+  p.yearInsights.forEach(yi => { if (yi?.taxSegment) out.push({ surface: "yearInsight.tax", year: yi.year, text: yi.taxSegment }); });
+  (p.strategyTab?.tags ?? []).forEach(t => out.push({ surface: "strategy.tag", year: null, text: t.text }));
   return out;
 }

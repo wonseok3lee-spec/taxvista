@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { calculateMetrics, HIGH_INCOME_THRESHOLD } from "./utils/calculateMetrics";
+import { calculateMetrics, HIGH_INCOME_THRESHOLD, isLowIncomeProfile } from "./utils/calculateMetrics";
 import {
   LineChart, Line, BarChart, Bar,
   AreaChart, Area,
@@ -1543,6 +1543,7 @@ const BADGE_TOOLTIPS = {
   "Signal Distorted":   "How a major event causes apparent metrics to mislead",
   "Event Detected":     "How a one-time event explains this year's unusual metrics",
   "Signal Mixed":       "How partial signals make this year's reading ambiguous",
+  "Year Summary":       "How this year's entered figures read at a glance",
 };
 
 // ─── PHASE C GLOSSARY DATA ───────────────────────────────────────────────────
@@ -1708,7 +1709,8 @@ function Tip({ children, tip }) {
 
 // ─── DEMO CASES ───────────────────────────────────────────────────────────────
 // offset 4 = oldest year (MOST_RECENT_TAX_YEAR - 4), offset 0 = newest (MOST_RECENT_TAX_YEAR)
-function buildDemoCase(id, label, summary, entries) {
+// `note` (optional) is one extra plain sentence shown under the summary on the case card.
+function buildDemoCase(id, label, summary, entries, note = null) {
   const forms = {};
   const data = {};
   entries.forEach(({ offset, form, fields }) => {
@@ -1717,21 +1719,96 @@ function buildDemoCase(id, label, summary, entries) {
     data[y] = fields;
   });
   const years = entries.map(e => MOST_RECENT_TAX_YEAR - e.offset).sort((a, b) => a - b);
-  return { id, label, summary, years, forms, data };
+  return { id, label, summary, note, years, forms, data };
 }
 
 const DEMO_CASES = [
+  // ── W-2 EMPLOYEE — single filer, tax years 2021–2025 (offset 4 = 2021 … offset 0 = 2025) ──
+  // Line 24 is reproducible from the figures on screen: taxable income (Line 15) looked up in the
+  // IRS Tax Table, "Single" column (taxable income under $100,000 → the amount printed for its $50 row,
+  // which is the tax on the row's midpoint). ALL income is treated as ordinary: the app has no
+  // qualified-dividend field, so the $200–$300 of dividends is NOT run through the Qualified Dividends
+  // and Capital Gain Tax Worksheet. No credits, no other taxes.
+  //
+  //   Year  Wages   Int  Div   AGI     Std ded  Taxable  Tax Table row      Line 24
+  //   2021  55,000  100  200   55,300  12,550   42,750   42,750–42,800      5,159
+  //   2022  58,000  120  220   58,340  12,950   45,390   45,350–45,400      5,600
+  //   2023  61,000  140  240   61,380  13,850   47,530   47,500–47,550      5,763
+  //   2024  65,000  160  260   65,420  14,600   50,820   50,800–50,850      6,235
+  //   2025  70,000  180  300   70,480  15,750   54,730   54,700–54,750      6,954
+  //
+  // Sources — Tax Table: https://www.irs.gov/pub/irs-prior/i1040tt--2021.pdf, …--2022.pdf, …--2023.pdf,
+  //   …--2024.pdf, and https://www.irs.gov/pub/irs-pdf/i1040tt.pdf (2025). Standard deduction (single):
+  //   Rev. Proc. 2020-45, 2021-45, 2022-38, 2023-34 (https://www.irs.gov/pub/irs-drop/rp-20-45.pdf etc.);
+  //   2025 $15,750 per the 2025 Instructions for Form 1040 (https://www.irs.gov/instructions/i1040gi).
   buildDemoCase(
     "w2-employee",
     "W-2 Employee",
     "Steady single-income W-2 earner, 5-year growth",
     [
-      { offset: 4, form: "1040", fields: { wages: "55000", interest: "100", dividends: "200", capitalGains: "0", otherIncome: "0", totalIncome: "55300", adjustments: "0", agi: "55300", deductions: "12550", taxableIncome: "42750", totalTax: "5140" } },
-      { offset: 3, form: "1040", fields: { wages: "58000", interest: "120", dividends: "220", capitalGains: "0", otherIncome: "0", totalIncome: "58340", adjustments: "0", agi: "58340", deductions: "12950", taxableIncome: "45390", totalTax: "5587" } },
-      { offset: 2, form: "1040", fields: { wages: "61000", interest: "140", dividends: "240", capitalGains: "0", otherIncome: "0", totalIncome: "61380", adjustments: "0", agi: "61380", deductions: "13850", taxableIncome: "47530", totalTax: "5747" } },
-      { offset: 1, form: "1040", fields: { wages: "65000", interest: "160", dividends: "260", capitalGains: "0", otherIncome: "0", totalIncome: "65420", adjustments: "0", agi: "65420", deductions: "14600", taxableIncome: "50820", totalTax: "6215" } },
-      { offset: 0, form: "1040", fields: { wages: "70000", interest: "180", dividends: "300", capitalGains: "0", otherIncome: "0", totalIncome: "70480", adjustments: "0", agi: "70480", deductions: "15750", taxableIncome: "54730", totalTax: "6934" } },
+      { offset: 4, form: "1040", fields: { wages: "55000", interest: "100", dividends: "200", capitalGains: "0", otherIncome: "0", totalIncome: "55300", adjustments: "0", agi: "55300", deductions: "12550", taxableIncome: "42750", totalTax: "5159" } },
+      { offset: 3, form: "1040", fields: { wages: "58000", interest: "120", dividends: "220", capitalGains: "0", otherIncome: "0", totalIncome: "58340", adjustments: "0", agi: "58340", deductions: "12950", taxableIncome: "45390", totalTax: "5600" } },
+      { offset: 2, form: "1040", fields: { wages: "61000", interest: "140", dividends: "240", capitalGains: "0", otherIncome: "0", totalIncome: "61380", adjustments: "0", agi: "61380", deductions: "13850", taxableIncome: "47530", totalTax: "5763" } },
+      { offset: 1, form: "1040", fields: { wages: "65000", interest: "160", dividends: "260", capitalGains: "0", otherIncome: "0", totalIncome: "65420", adjustments: "0", agi: "65420", deductions: "14600", taxableIncome: "50820", totalTax: "6235" } },
+      { offset: 0, form: "1040", fields: { wages: "70000", interest: "180", dividends: "300", capitalGains: "0", otherIncome: "0", totalIncome: "70480", adjustments: "0", agi: "70480", deductions: "15750", taxableIncome: "54730", totalTax: "6954" } },
     ]
+  ),
+  // ── WORKING FAMILY — Head of Household, three qualifying children, tax years 2021–2025 ──
+  // Single parent, one W-2 job, a little bank interest, no other income, no adjustments (AGI = total
+  // income). Children are ages 4, 8 and 11 at the end of 2021, so all three are under 17 in every year.
+  // The app has no filing-status field: Head of Household appears only in this label, summary and comment.
+  //
+  //   Year  Wages   Interest  AGI     HoH std ded  Taxable  Tax Table (HoH)  Child Tax Credit applied   Line 24
+  //                                   (Line 12)    (L15)    (Line 16)        against tax (Line 19)
+  //   2021  28,000    20      28,020  18,800        9,220     923                0  (see note)            923
+  //   2022  30,000    25      30,025  19,400       10,625   1,063            1,063  of 6,000                0
+  //   2023  32,500    80      32,580  20,800       11,780   1,178            1,178  of 6,000                0
+  //   2024  34,000   140      34,140  21,900       12,240   1,223            1,223  of 6,000                0
+  //   2025  36,000   150      36,150  23,625       12,525   1,253            1,253  of 6,600                0
+  //
+  // Tax Table = "Head of a household" column, the amount printed for the $50 row containing taxable income.
+  // Child Tax Credit amounts: 2021 $3,600 (child under 6) + 2 × $3,000 = $9,600; 2022–2024 3 × $2,000;
+  // 2025 3 × $2,200. The credit applied on Line 19 is limited to the tax (Credit Limit Worksheet A).
+  //
+  // WHY 2021 DIFFERS: for 2021 a filer whose main home was in the United States for more than half the
+  // year checks box A on Schedule 8812 line 13 and completes Part I-B. There, only the credit for other
+  // dependents goes to Form 1040 Line 19 (line 14h); the WHOLE child tax credit is the "refundable child
+  // tax credit" entered on Line 28 (line 14i), less any advance payments received during 2021. With no
+  // other dependents, Line 19 is $0, so Line 22 = Line 24 = the tax, $923. From 2022 on, the credit is
+  // nonrefundable up to the tax (Line 19), which brings Line 24 to $0; any excess is the Additional Child
+  // Tax Credit on Line 28. Source: 2021 Instructions for Schedule 8812, "Simplified refundable child tax
+  // credit" and Part I-B (https://www.irs.gov/pub/irs-prior/i1040s8--2021.pdf); 2021 Schedule 8812
+  // lines 13–14i (https://www.irs.gov/pub/irs-prior/f1040s8--2021.pdf); 2021 Form 1040 lines 19, 24, 28.
+  //
+  // NOT in Line 24, by design: the Earned Income Credit (Line 27 / 27a) and the refundable or Additional
+  // Child Tax Credit (Line 28). Those are payments, not tax.
+  //
+  // Sources by year —
+  //   2021: std ded + HoH brackets Rev. Proc. 2020-45 (https://www.irs.gov/pub/irs-drop/rp-20-45.pdf);
+  //         Tax Table https://www.irs.gov/pub/irs-prior/i1040tt--2021.pdf;
+  //         credit https://www.irs.gov/pub/irs-prior/i1040s8--2021.pdf
+  //   2022: Rev. Proc. 2021-45 (https://www.irs.gov/pub/irs-drop/rp-21-45.pdf);
+  //         https://www.irs.gov/pub/irs-prior/i1040tt--2022.pdf; https://www.irs.gov/pub/irs-prior/i1040s8--2022.pdf
+  //   2023: Rev. Proc. 2022-38 (https://www.irs.gov/pub/irs-drop/rp-22-38.pdf);
+  //         https://www.irs.gov/pub/irs-prior/i1040tt--2023.pdf; https://www.irs.gov/pub/irs-prior/i1040s8--2023.pdf
+  //   2024: Rev. Proc. 2023-34 (https://www.irs.gov/pub/irs-drop/rp-23-34.pdf);
+  //         https://www.irs.gov/pub/irs-prior/i1040tt--2024.pdf; https://www.irs.gov/pub/irs-prior/i1040s8--2024.pdf
+  //   2025: std ded $23,625 per the 2025 Instructions for Form 1040 (https://www.irs.gov/pub/irs-prior/i1040gi--2025.pdf;
+  //         Rev. Proc. 2024-40 listed $22,500 before the 2025 law change); HoH brackets Rev. Proc. 2024-40
+  //         (https://www.irs.gov/pub/irs-drop/rp-24-40.pdf); Tax Table https://www.irs.gov/pub/irs-pdf/i1040tt.pdf;
+  //         credit $2,200 https://www.irs.gov/pub/irs-prior/i1040s8--2025.pdf
+  buildDemoCase(
+    "working-family",
+    "Working Family (Head of Household)",
+    "Single parent, three children, $28K-$36K wages. The Child Tax Credit offsets the income tax from 2022 on, so total tax is $0 in four of five years.",
+    [
+      { offset: 4, form: "1040", fields: { wages: "28000", interest: "20",  dividends: "0", capitalGains: "0", otherIncome: "0", totalIncome: "28020", adjustments: "0", agi: "28020", deductions: "18800", taxableIncome: "9220",  totalTax: "923" } },
+      { offset: 3, form: "1040", fields: { wages: "30000", interest: "25",  dividends: "0", capitalGains: "0", otherIncome: "0", totalIncome: "30025", adjustments: "0", agi: "30025", deductions: "19400", taxableIncome: "10625", totalTax: "0" } },
+      { offset: 2, form: "1040", fields: { wages: "32500", interest: "80",  dividends: "0", capitalGains: "0", otherIncome: "0", totalIncome: "32580", adjustments: "0", agi: "32580", deductions: "20800", taxableIncome: "11780", totalTax: "0" } },
+      { offset: 1, form: "1040", fields: { wages: "34000", interest: "140", dividends: "0", capitalGains: "0", otherIncome: "0", totalIncome: "34140", adjustments: "0", agi: "34140", deductions: "21900", taxableIncome: "12240", totalTax: "0" } },
+      { offset: 0, form: "1040", fields: { wages: "36000", interest: "150", dividends: "0", capitalGains: "0", otherIncome: "0", totalIncome: "36150", adjustments: "0", agi: "36150", deductions: "23625", taxableIncome: "12525", totalTax: "0" } },
+    ],
+    "Refundable credits (the Earned Income Tax Credit and, for this family in 2021, the whole Child Tax Credit) count as payments, not as a reduction of total tax."
   ),
   buildDemoCase(
     "intl-student",
@@ -1968,9 +2045,12 @@ export default function TaxToBook() {
       };
     });
     collected.sort((a, b) => a.year - b.year);
+    // Low-income profile gate (rule documented at isLowIncomeProfile in utils/calculateMetrics.js)
+    const lowIncome = isLowIncomeProfile(collected.map(c => c.summary));
     const computedMetrics = [];
     for (let i = 0; i < collected.length; i++) {
       const compare = {};
+      if (lowIncome) compare.lowIncomeProfile = true;
       if (i > 0 && computedMetrics[i - 1]) {
         compare.priorETR    = computedMetrics[i - 1].effectiveTaxRate;
         compare.priorDE     = computedMetrics[i - 1].deductionEfficiency;
@@ -2028,6 +2108,10 @@ export default function TaxToBook() {
     return fields.filter(f => f.required).every(f => parseNum(d[f.key]) != null);
   });
 
+  // Low-income profile: every year has taxable income ≤ $23,850 and total tax ≤ 10% of it
+  // (full rule at isLowIncomeProfile). Switches judgement/advice wording to plain statements.
+  const lowIncomeProfile = isLowIncomeProfile(results.map(r => r.summary));
+
   const trendData = metrics.map((m, i) => ({
     year:            results[i]?.year,
     wagesPct:        m.incomeBreakdown?.wagesPct ?? 0,
@@ -2051,6 +2135,25 @@ export default function TaxToBook() {
     const lowBase        = first.totalIncome != null && first.totalIncome < 10000;
 
     const items = [];
+
+    // Low-income profile: state the figures only — no growth commentary, no tax-growth percentage
+    // (total tax can start or end at $0), no income-mix advice.
+    if (lowIncomeProfile) {
+      const _d = (v) => "$" + Math.round(v).toLocaleString();
+      if (first.totalIncome != null && last.totalIncome != null) {
+        items.push({ text: incomeGrowth != null && !lowBase
+          ? `Gross income ${incomeGrowth >= 0 ? "↑" : "↓"} ${Math.abs(incomeGrowth * 100).toFixed(0)}% cumulatively from ${first.year} to ${last.year}.`
+          : `Total income was ${_d(first.totalIncome)} in ${first.year} and ${_d(last.totalIncome)} in ${last.year}.`,
+          metric: "income", type: "income_growth" });
+      }
+      if (first.totalTax != null && last.totalTax != null) {
+        items.push({ text: trendData.every(t => t.totalTax === 0)
+          ? "Total tax was $0 in every year analyzed."
+          : `Total tax was ${_d(first.totalTax)} in ${first.year} and ${_d(last.totalTax)} in ${last.year}.`,
+          metric: "tax", type: "tax_efficiency" });
+      }
+      return items;
+    }
 
     // Event-driven income detection
     const lastFullResult = results.find(r => r.year === last.year);
@@ -2190,7 +2293,9 @@ export default function TaxToBook() {
 
   // ── Glossary card renderer ──
   const renderGlossaryCard = (t) => {
-    const raw = t.value ? t.value(latestR, latestM, strategyPhase) : null;
+    // Low-income profile: no peak-risk ("retroactive optimization") card and no personal health score.
+    if (lowIncomeProfile && t.term === "Peak-Risk Year") return null;
+    const raw = t.value && !(lowIncomeProfile && t.term === "Health Score") ? t.value(latestR, latestM, strategyPhase) : null;
     let formatted = null;
     if (raw != null && raw !== "") {
       if (t.fmt === "currency")    formatted = $v(raw);
@@ -2289,6 +2394,27 @@ export default function TaxToBook() {
     const vHasOneTimeEvent    = vFalseSignals.has("ONE_TIME_EVENT");
     const vHasIncomeCollapse  = vFalseSignals.has("INCOME_COLLAPSE");
     const vHasFalseEfficiency = vFalseSignals.has("FALSE_EFFICIENCY");
+
+    // Low-income profile: plain statements of the year's figures, no comparisons to an average
+    // that includes $0-tax years, no contribution or income-mix suggestions.
+    if (lowIncomeProfile) {
+      if (vMetric.effectiveTaxRate != null) {
+        if (vResult?.summary?.totalTax === 0) {
+          ins.push([{ text: "Total tax: " }, { text: "$0", accent: true }, { text: " — the effective tax rate is 0% this year" }]);
+        } else {
+          ins.push([{ text: "Effective tax rate: " }, { text: (vMetric.effectiveTaxRate * 100).toFixed(1) + "%", accent: true }, { text: " — total tax ÷ taxable income" }]);
+        }
+      }
+      const b = vMetric.incomeBreakdown;
+      if (b && b.wagesPct != null) {
+        const inv = (b.capitalGainsPct ?? 0) + (b.interestPct ?? 0) + (b.dividendsPct ?? 0);
+        ins.push([{ text: "Investment income: " }, { text: (inv * 100).toFixed(1) + "%", accent: true }, { text: " of the income sources entered (interest, dividends and capital gain)" }]);
+      }
+      if (vMetric.deductionEfficiency != null) {
+        ins.push([{ text: "Below-AGI deduction ratio: " }, { text: (vMetric.deductionEfficiency * 100).toFixed(1) + "%", accent: true }, { text: " — the share of total income covered by the standard/itemized deduction" }]);
+      }
+      return ins;
+    }
 
     // Insight 1: Effective Tax Rate vs multi-year average
     const validRates = metrics.filter(m => m?.effectiveTaxRate != null);
@@ -2518,6 +2644,20 @@ export default function TaxToBook() {
       note = `Income is trending downward at ${cagrPct}% annualized. Priority shifts to preserving current after-tax income: verify withholding is accurate, claim all eligible deductions, and evaluate whether income sources can be restructured.`;
     }
 
+    // Low-income profile: keep the growth-rate phase name, replace its commentary with plain facts
+    // (no pre-tax-contribution, deduction-strategy or optimization wording).
+    if (lowIncomeProfile) {
+      const zeroTaxYears = trendData.filter(t => t.totalTax === 0).length;
+      const zeroTaxText = `Total tax (Line 24) was $0 in ${zeroTaxYears} of ${years} years`;
+      characteristics = [
+        lowBase ? "Income started below $10,000, so growth percentages are not shown" : `${(cagr * 100).toFixed(1)}% average yearly change in ${incomeCagr != null ? "total income" : "after-tax income"}`,
+        zeroTaxText,
+        latestDE != null ? `Standard/itemized deduction covers ${(latestDE * 100).toFixed(1)}% of total income in ${_tdN?.year}` : "Deduction data unavailable",
+      ];
+      implication = "Total tax (Line 24) does not include refundable credits such as the Earned Income Tax Credit; those are reported as payments.";
+      note = `${zeroTaxText}.`;
+    }
+
     // Override for one-time capital event
     if (metrics.some(m => (m?.falseSignals ?? []).some(s => s.flag === "ONE_TIME_EVENT"))) {
       phase = "Event-Driven Income";
@@ -2545,7 +2685,9 @@ export default function TaxToBook() {
     const latestM = _tdN ? metricMap[_tdN.year] : null;
 
     let descriptor = "Financial_Story";
-    if (incomeCagr != null && incomeCagr > 0.12) {
+    if (lowIncomeProfile) {
+      // keep the neutral default file name (no "Strong-TakeHome" etc.)
+    } else if (incomeCagr != null && incomeCagr > 0.12) {
       descriptor = "High-Growth";
     } else if (taxRateDelta != null && taxRateDelta > 0.02) {
       descriptor = "Rising-Tax";
@@ -2599,6 +2741,7 @@ export default function TaxToBook() {
     const _ps = m.primarySignal;
     const _psOverride = _ps && (_ps.severity === "CRITICAL" || _ps.severity === "HIGH");
     const etrLabel  = etr == null ? null
+      : lowIncomeProfile ? (_psOverride ? _ps.override : null) // no "favorable structure" style label
       : _psOverride ? _ps.override
       : etr > 0.25 ? "high tax burden relative to income"
       : etr > 0.15 ? "moderate burden, optimization possible"
@@ -2630,6 +2773,8 @@ export default function TaxToBook() {
     const deIncomeYoY  = ti != null && tiPriorForDe > 0 ? (ti - tiPriorForDe) / tiPriorForDe : null;
     const deIsContracting = deIncomeYoY != null && deIncomeYoY < -0.05;
     const deLabel  = de == null ? null
+      : lowIncomeProfile
+        ? `${dePct} of total income covered by the standard/itemized deduction`
       : de > 0.2 && deIsContracting
         ? `${dePct} — high ratio reflects contracted income, not active sheltering`
       : de > 0.2
@@ -2641,16 +2786,17 @@ export default function TaxToBook() {
       : deIsHighIncome
         ? `${dePct} (standard deduction is flat at this income — this ratio isn't moved by IRA/HSA/401k contributions)`
       : `${dePct}, limited — most income taxed without offsets`;
-    const deColor   = de == null ? "var(--accent)"
+    const deColor   = de == null || lowIncomeProfile ? "var(--accent)"
       : de > 0.2 && deIsContracting ? "var(--muted)"
       : de > 0.2 ? "var(--success)"
       : de > 0.1 ? "var(--accent)"
       : "var(--danger)";
-    const deGlow    = de != null && de < 0.1 ? "0 0 8px rgba(var(--danger-rgb),0.3)" : null;
+    const deGlow    = de != null && de < 0.1 && !lowIncomeProfile ? "0 0 8px rgba(var(--danger-rgb),0.3)" : null;
 
     return {
       year: resolvedActiveYear, ti, ati, etr, de,
       tti: m.taxToIncome,
+      tax: r.summary?.totalTax ?? null,
       etrLabel, etrColor, etrGlow, etrTrend,
       deLabel, deColor, deGlow,
       atiColor, atiGlow,
@@ -2675,6 +2821,14 @@ export default function TaxToBook() {
     const etrPrior = mPrior?.effectiveTaxRate;
     const etrDelta = etr != null && etrPrior != null ? etr - etrPrior : null;
     const atm      = m.afterTaxMargin;
+
+    // Low-income profile: two plain facts, no "ordinary rates apply" / "strong tax base reduction" drivers.
+    if (lowIncomeProfile) {
+      const plain = [];
+      if (de != null) plain.push(`the standard/itemized deduction covers ${(de * 100).toFixed(1)}% of total income`);
+      if (r.summary?.totalTax === 0 && r.summary?.taxableIncome > 0) plain.push(`total tax (Line 24) is $0 on $${Math.round(r.summary.taxableIncome).toLocaleString()} of taxable income`);
+      return plain;
+    }
 
     const bullets = [];
     const whyIsHighIncome = ti != null && ti > HIGH_INCOME_THRESHOLD;
@@ -2716,6 +2870,7 @@ export default function TaxToBook() {
 
   // Peak-risk year: highest income + highest ETR + lowest below-AGI deduction ratio
   const peakRiskYear = (() => {
+    if (lowIncomeProfile) return null; // no "retroactive optimization review" for a low-income profile
     if (results.length < 3) return null;
     const peakIncYear = results.reduce((a, b) => (b.summary?.totalIncome ?? 0) > (a.summary?.totalIncome ?? 0) ? b : a).year;
     const etrVals = results.map(r => ({ y: r.year, e: metricMap[r.year]?.effectiveTaxRate })).filter(v => v.e != null);
@@ -2827,6 +2982,9 @@ export default function TaxToBook() {
               </button>
               {activeDemoCase && (
                 <div className="tv-demo-case-summary">{activeDemoCase.summary}</div>
+              )}
+              {activeDemoCase?.note && (
+                <div className="tv-demo-case-summary">{activeDemoCase.note}</div>
               )}
             </div>
           </div>
@@ -2979,7 +3137,9 @@ export default function TaxToBook() {
                   const ps = resolvedActiveYear && metricMap[resolvedActiveYear]?.primarySignal;
                   let badgeText = "Strategy Detected";
                   let lookupKey = "Strategy Detected";
-                  if (!ps) return (
+                  // Low-income profile: nothing here is a "strategy" — neutral badge, and never "Strategy Confirmed".
+                  if (lowIncomeProfile) { badgeText = "Year Summary"; lookupKey = "Year Summary"; }
+                  if (!ps || (lowIncomeProfile && ps.severity === "POSITIVE")) return (
                     <Tip tip={BADGE_TOOLTIPS[lookupKey] ?? ""}>
                       <span className="tv-strategy-badge">{badgeText}</span>
                     </Tip>
@@ -3013,7 +3173,12 @@ export default function TaxToBook() {
                           {" "}({((yearInsight.ati / yearInsight.ti) * 100).toFixed(0)}% retained)
                         </span>
                       )}
-                      {yearInsight.tti != null && (
+                      {yearInsight.tax === 0 && (
+                        <>{" · "}<Tip tip="How much federal tax the return shows in total — Total Tax (1040 Line 24)">Total tax</Tip>:{" "}
+                          <strong>$0</strong>
+                        </>
+                      )}
+                      {yearInsight.tax !== 0 && yearInsight.tti != null && (
                         <>{" · "}<Tip tip="How much of your total income went to taxes — Total Tax ÷ Total Income (before deductions)">Tax rate</Tip>:{" "}
                           <strong style={{ color: yearInsight.etrColor, textShadow: yearInsight.etrGlow ?? "none" }}>
                             {pf(yearInsight.tti)}
@@ -3168,7 +3333,7 @@ export default function TaxToBook() {
                                   <span style={{ fontFamily: "var(--mono)", fontSize: 14, fontWeight: 700, color: row.color }}>{row.val}</span>
                                 </div>
                               ))}
-                              {m?.healthScore != null && (
+                              {m?.healthScore != null && !lowIncomeProfile && (
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 4, paddingTop: 4, borderTop: "1px solid var(--border)" }}>
                                   <Tip tip="How healthy your tax position is — composite score 0-100 across income trajectory, tax efficiency, deductions, and signal quality"><span style={{ color: "var(--muted)", fontFamily: "var(--mono)", fontSize: 12, letterSpacing: "0.12em" }}>HEALTH</span></Tip>
                                   <span style={{ fontFamily: "var(--mono)", fontSize: 14, fontWeight: 700, color: healthColorMap[m.healthColor] ?? "var(--text)" }}>{m.healthScore} — {m.healthLabel}</span>
@@ -3516,7 +3681,7 @@ export default function TaxToBook() {
                       </div>
 
                       {/* Health Score card */}
-                      {vMetric?.healthScore != null && (
+                      {vMetric?.healthScore != null && !lowIncomeProfile && (
                         <div style={{ marginTop: 16, padding: "16px 20px", background: "var(--bg)", border: "1px solid var(--border)", borderRadius: 10, display: "flex", alignItems: "center", gap: 20 }}>
                           <div style={{ textAlign: "center", flexShrink: 0 }}>
                             <div style={{ fontFamily: "var(--mono)", fontSize: 36, fontWeight: 700, color: healthColorMap[vMetric.healthColor], lineHeight: 1 }}>{vMetric.healthScore}</div>
@@ -3752,7 +3917,7 @@ export default function TaxToBook() {
             </div>
             </div>{/* tv-dashboard-body */}
             <div className="tv-privacy-footer">
-              🔒 Your files were processed and deleted. Nothing was saved.
+              🔒 Nothing you enter leaves your browser.
             </div>
           </div>
         )}
@@ -3786,10 +3951,12 @@ export default function TaxToBook() {
           if (_latestM?.deductionEfficiency != null && _latestM.deductionEfficiency < 0.1) _tags.push({ text: "Low Deduction Ratio", cls: "warn" });
           else if (_latestM?.deductionEfficiency != null && _latestM.deductionEfficiency > 0.2) _tags.push({ text: "Strong Deductions", cls: "pos" });
           if (_latestM?.afterTaxMargin != null && _latestM.afterTaxMargin > 0.8) _tags.push({ text: "Strong Take-Home", cls: "pos" });
+          if (lowIncomeProfile) _tags.length = 0; // no judgement tags → headline falls back to "FINANCIAL OVERVIEW"
 
           const _headline = _tags.length > 0 ? _tags.slice(0, 2).map(t => t.text.toUpperCase()).join(" · ") : "FINANCIAL OVERVIEW";
 
           const _explain = (() => {
+            if (lowIncomeProfile) return "Summary of the income and tax figures you entered.";
             if (incomeCagr != null && incomeCagr > 0.12 && taxRateDelta != null && taxRateDelta > 0.02) return "Income rising fast, but tax efficiency is not keeping pace.";
             if (incomeCagr != null && incomeCagr > 0.12) return "Income growing rapidly — early optimization has the highest lifetime impact.";
             if (taxRateDelta != null && taxRateDelta > 0.02) return "Tax burden increasing — more income is being lost to taxes.";
@@ -3799,6 +3966,7 @@ export default function TaxToBook() {
           })();
 
           const _impact = (() => {
+            if (lowIncomeProfile) return null;
             if (taxRateDelta != null && taxRateDelta > 0.02 && incomeCagr != null && incomeCagr > 0.1) return "Without adjustment, taxes will scale faster than income growth.";
             if (_latestM?.effectiveTaxRate != null && _latestM.effectiveTaxRate > 0.2) return "High tax burden — over 20% of income going to federal tax.";
             if (_latestM?.deductionEfficiency != null && _latestM.deductionEfficiency < 0.08) return "Almost no taxable income reduced through deductions.";
@@ -3815,15 +3983,19 @@ export default function TaxToBook() {
           if (taxRateDelta != null && taxRateDelta > 0.02) _actions.push({ action: "Review tax withholding accuracy", reason: `Effective tax rate increased by ${(taxRateDelta * 100).toFixed(1)} percentage points. Verify W-4 reflects current income.` });
           if (incomeCagr != null && incomeCagr > 0.08) _actions.push({ action: "Shift income mix toward tax-advantaged sources", reason: "Capital gains and qualified dividends are taxed at 0–20% vs ordinary rates of 22–37%." });
           if (_actions.length === 0) _actions.push({ action: "Conduct annual deduction and contribution audit", reason: "Ensure all eligible deductions are claimed and pre-tax contributions are near annual limits." });
+          if (lowIncomeProfile) _actions.length = 0; // no Priority Actions section for a low-income profile
 
           // Prose summary for page 1
           const _proseParts = [];
+          const _zeroTaxLatest = _latestR?.summary?.totalTax === 0;
           if (_latestR && _latestM) {
-            _proseParts.push(`In ${_latestR.year}, you earned ${_fmtD(_latestR.summary?.totalIncome)} in total income and kept ${_fmtD(_latestM.afterTaxIncome)} after federal taxes — an effective tax rate of ${_fmtP(_latestM.effectiveTaxRate)} (based on taxable income)${_latestM.afterTaxMargin != null ? `, with an after-tax margin (share of total income kept after tax) of ${_fmtP(_latestM.afterTaxMargin)}` : ""}.`);
+            // $0 total tax: say so plainly instead of "kept … after federal taxes — an effective tax rate of 0.0%".
+            if (_zeroTaxLatest) _proseParts.push(`In ${_latestR.year}, you reported ${_fmtD(_latestR.summary?.totalIncome)} in total income and $0 in total tax (Line 24).`);
+            else _proseParts.push(`In ${_latestR.year}, you earned ${_fmtD(_latestR.summary?.totalIncome)} in total income and kept ${_fmtD(_latestM.afterTaxIncome)} after federal taxes — an effective tax rate of ${_fmtP(_latestM.effectiveTaxRate)} (based on taxable income)${_latestM.afterTaxMargin != null ? `, with an after-tax margin (share of total income kept after tax) of ${_fmtP(_latestM.afterTaxMargin)}` : ""}.`);
             if (_multi && taxRateDelta != null && Math.abs(taxRateDelta) > 0.01) {
               _proseParts.push(`Over ${_first.year}–${_last.year}, your effective tax rate ${taxRateDelta > 0 ? "increased" : "decreased"} by ${Math.abs(taxRateDelta * 100).toFixed(1)} percentage points${_lb ? " as income moved from a near-zero base into taxable brackets" : ""}.`);
             }
-            if (_latestM.deductionEfficiency != null && _latestM.deductionEfficiency < 0.1) {
+            if (!lowIncomeProfile && _latestM.deductionEfficiency != null && _latestM.deductionEfficiency < 0.1) {
               _proseParts.push(`Below-AGI deduction ratio is low at ${(_latestM.deductionEfficiency * 100).toFixed(1)}% — this reflects the standard/itemized deduction only; it doesn't move with above-the-line contributions like 401k, IRA, or HSA.`);
             }
           }
@@ -3838,7 +4010,8 @@ export default function TaxToBook() {
           if (_multi) {
             const fi = _first.summary?.totalIncome, li = _last.summary?.totalIncome;
             if (fi && li) { if (_lb) { _incomeBullets.push(`Income expanded from ${_fmtD(fi)} (${_first.year}) to ${_fmtD(li)} (${_last.year}). The starting base was below $10,000, which distorts percentage-based metrics.`); } else { const g = ((li - fi) / fi * 100).toFixed(0); _incomeBullets.push(`Total income: ${_fmtD(fi)} (${_first.year}) → ${_fmtD(li)} (${_last.year}) — ${g}% total change.`); } }
-            if (incomeCagr != null && !_lb) _incomeBullets.push(`Annualized growth rate: ${(incomeCagr * 100).toFixed(1)}%. ${incomeCagr > 0.2 ? "Exceptionally fast — sustainability should be monitored." : incomeCagr > 0.08 ? "Above-average growth creating compounding value." : incomeCagr > 0 ? "Modest growth near inflation levels." : "Income contracting in real terms."}`);
+            if (incomeCagr != null && !_lb && lowIncomeProfile) _incomeBullets.push(`Annualized growth rate: ${(incomeCagr * 100).toFixed(1)}%.`);
+            else if (incomeCagr != null && !_lb) _incomeBullets.push(`Annualized growth rate: ${(incomeCagr * 100).toFixed(1)}%. ${incomeCagr > 0.2 ? "Exceptionally fast — sustainability should be monitored." : incomeCagr > 0.08 ? "Above-average growth creating compounding value." : incomeCagr > 0 ? "Modest growth near inflation levels." : "Income contracting in real terms."}`);
             else if (_lb) _incomeBullets.push(`Low-base distortion: ${_first.year} income of ${_fmtD(_first.summary?.totalIncome)} suppresses percentage-based metrics.`);
             const incs = _sorted.map(r => r.summary?.totalIncome).filter(v => v != null);
             // A prior-year income <= 0 has no meaningful % change (NaN/Infinity or flipped sign) — show "—" for that step.
@@ -3847,37 +4020,51 @@ export default function TaxToBook() {
           } else if (_first.summary?.totalIncome) _incomeBullets.push(`Single-year total income: ${_fmtD(_first.summary.totalIncome)}.`);
 
           // Tax trend (condensed: range + delta, not per-year)
-          if (_multi) {
+          if (_multi && lowIncomeProfile) {
+            // Plain first→last figures in dollars; no "favorable shift" and no percentage change from or to $0.
+            const etrVals = _sorted.map(r => ({ y: r.year, e: metricMap[r.year]?.effectiveTaxRate })).filter(x => x.e != null);
+            if (etrVals.length >= 2) _taxBullets.push(`Effective tax rate: ${_fmtP(etrVals[0].e)} (${etrVals[0].y}) → ${_fmtP(etrVals[etrVals.length-1].e)} (${etrVals[etrVals.length-1].y}).`);
+            if (_first.summary?.totalTax != null && _last.summary?.totalTax != null) _taxBullets.push(`Total tax: ${_fmtD(_first.summary.totalTax)} (${_first.year}) → ${_fmtD(_last.summary.totalTax)} (${_last.year}).`);
+          } else if (_multi) {
             const etrVals = _sorted.map(r => ({ y: r.year, e: metricMap[r.year]?.effectiveTaxRate })).filter(x => x.e != null);
             if (etrVals.length >= 2) _taxBullets.push(`Effective tax rate: ${_fmtP(etrVals[0].e)} (${etrVals[0].y}) → ${_fmtP(etrVals[etrVals.length-1].e)} (${etrVals[etrVals.length-1].y}). ${etrVals[etrVals.length-1].e > 0.25 ? "Current rate is high — wage-heavy in upper brackets." : etrVals[etrVals.length-1].e > 0.15 ? "Moderate burden at current level." : "Current rate is relatively low."}`);
             if (taxRateDelta != null) { if (taxRateDelta > 0.02) _taxBullets.push(`Rate increased ${(taxRateDelta * 100).toFixed(1)}pp${_lb ? " — driven by income entering taxable brackets from near-zero base." : " — income outpacing deduction scaling."}`); else if (taxRateDelta < -0.02) _taxBullets.push(`Rate decreased ${Math.abs(taxRateDelta * 100).toFixed(1)}pp — favorable shift.`); else _taxBullets.push(`Rate stable (${(taxRateDelta * 100).toFixed(1)}pp change).`); }
           } else if (_mFirst?.effectiveTaxRate != null) _taxBullets.push(`Effective tax rate: ${_fmtP(_mFirst.effectiveTaxRate)}.`);
 
-          // Tax drag
-          if (_multi) { const fa = _mFirst?.afterTaxIncome, la = _mLast?.afterTaxIncome, fi2 = _first.summary?.totalIncome, li2 = _last.summary?.totalIncome; if (fa && la && fi2 && li2 && fi2 > 0 && fa > 0) { const id = li2 - fi2, ad = la - fa; if (id > 0 && ad < 0) { _dragBullets.push(`Over ${_first.year}–${_last.year}: gross income rose ${_fmtD(id)} but after-tax income fell ${_fmtD(-ad)} — taxes grew faster than income over the period.`); } else if (id > 0 && ad > id) { _dragBullets.push(`Over ${_first.year}–${_last.year}: gross income rose ${_fmtD(id)} and total tax fell ${_fmtD(ad - id)}, so after-tax income grew by more than gross income.`); } else if (id > 0 && (id - ad) / id >= 0.05) { const mr = (id - ad) / id; _dragBullets.push(`Over ${_first.year}–${_last.year}: income +${_fmtD(id)}, after-tax +${_fmtD(ad)}. Taxes absorbed ${_fmtD(id - ad)} of income growth (${(mr * 100).toFixed(0)}%). Without optimization, this leakage will compound as income rises.`); _dragBullets.push(`Per $1.00 earned: $${mr.toFixed(2)} to taxes, $${(1 - mr).toFixed(2)} retained (${(mr * 100).toFixed(0)}% absorption rate).`); } } const ms = _sorted.map(r => ({ y: r.year, m: metricMap[r.year]?.afterTaxMargin })).filter(x => x.m != null); if (ms.length >= 2) { const d = ms[ms.length-1].m - ms[0].m; if (Math.abs(d) > 0.02) _dragBullets.push(`After-tax margin ${d > 0 ? "improved" : "declined"} from ${_fmtP(ms[0].m)} to ${_fmtP(ms[ms.length-1].m)}.`); } }
+          // Tax drag (section omitted for a low-income profile)
+          if (_multi && !lowIncomeProfile) { const fa = _mFirst?.afterTaxIncome, la = _mLast?.afterTaxIncome, fi2 = _first.summary?.totalIncome, li2 = _last.summary?.totalIncome; if (fa && la && fi2 && li2 && fi2 > 0 && fa > 0) { const id = li2 - fi2, ad = la - fa; if (id > 0 && ad < 0) { _dragBullets.push(`Over ${_first.year}–${_last.year}: gross income rose ${_fmtD(id)} but after-tax income fell ${_fmtD(-ad)} — taxes grew faster than income over the period.`); } else if (id > 0 && ad > id) { _dragBullets.push(`Over ${_first.year}–${_last.year}: gross income rose ${_fmtD(id)} and total tax fell ${_fmtD(ad - id)}, so after-tax income grew by more than gross income.`); } else if (id > 0 && (id - ad) / id >= 0.05) { const mr = (id - ad) / id; _dragBullets.push(`Over ${_first.year}–${_last.year}: income +${_fmtD(id)}, after-tax +${_fmtD(ad)}. Taxes absorbed ${_fmtD(id - ad)} of income growth (${(mr * 100).toFixed(0)}%). Without optimization, this leakage will compound as income rises.`); _dragBullets.push(`Per $1.00 earned: $${mr.toFixed(2)} to taxes, $${(1 - mr).toFixed(2)} retained (${(mr * 100).toFixed(0)}% absorption rate).`); } } const ms = _sorted.map(r => ({ y: r.year, m: metricMap[r.year]?.afterTaxMargin })).filter(x => x.m != null); if (ms.length >= 2) { const d = ms[ms.length-1].m - ms[0].m; if (Math.abs(d) > 0.02) _dragBullets.push(`After-tax margin ${d > 0 ? "improved" : "declined"} from ${_fmtP(ms[0].m)} to ${_fmtP(ms[ms.length-1].m)}.`); } }
 
           // After-tax (condensed: first→last + latest margin only)
           if (_multi) {
             if (_mFirst?.afterTaxIncome && _mLast?.afterTaxIncome) _afterTaxBullets.push(`After-tax income: ${_fmtD(_mFirst.afterTaxIncome)} (${_first.year}) → ${_fmtD(_mLast.afterTaxIncome)} (${_last.year}).`);
-            if (_mLast?.afterTaxMargin != null) _afterTaxBullets.push(`${_last.year} after-tax margin: ${_fmtP(_mLast.afterTaxMargin)} of total income kept after tax — ${_mLast.afterTaxMargin > 0.85 ? "strong" : _mLast.afterTaxMargin > 0.7 ? "moderate" : "significant tax drag"}.`);
+            if (_mLast?.afterTaxMargin != null && lowIncomeProfile) _afterTaxBullets.push(`${_last.year} after-tax margin: ${_fmtP(_mLast.afterTaxMargin)} (total income minus total tax, as a share of total income).`);
+            else if (_mLast?.afterTaxMargin != null) _afterTaxBullets.push(`${_last.year} after-tax margin: ${_fmtP(_mLast.afterTaxMargin)} of total income kept after tax — ${_mLast.afterTaxMargin > 0.85 ? "strong" : _mLast.afterTaxMargin > 0.7 ? "moderate" : "significant tax drag"}.`);
           } else if (_mFirst?.afterTaxIncome != null) _afterTaxBullets.push(`After-tax income: ${_fmtD(_mFirst.afterTaxIncome)}, margin: ${_fmtP(_mFirst.afterTaxMargin)}.`);
 
           // Composition (condensed: latest year only + trend note if multi)
           {
             const vLast = _incOf(_last); const tLast = vLast.wages + vLast.capitalGains + vLast.dividends + vLast.interest + vLast.other;
-            if (tLast > 0) { const wL = vLast.wages / tLast; _compBullets.push(`${_last.year}: ${wL >= 0.95 ? "Entirely W-2 wages — ordinary rates apply" : wL >= 0.8 ? `${(wL*100).toFixed(0)}% wages, ${((1-wL)*100).toFixed(0)}% investment` : `Mixed — ${(wL*100).toFixed(0)}% wages, ${((1-wL)*100).toFixed(0)}% investment/other`}.`); }
-            if (_multi) { const vF = _incOf(_first); const tF = vF.wages + vF.capitalGains + vF.dividends + vF.interest + vF.other; if (tF > 0 && tLast > 0) { const wF = vF.wages / tF; const wL2 = vLast.wages / tLast; if (Math.abs(wL2 - wF) > 0.05) _compBullets.push(`Wage concentration ${wL2 > wF ? "increased" : "decreased"} from ${(wF*100).toFixed(0)}% to ${(wL2*100).toFixed(0)}% over the period.`); else if (wL2 >= 0.95 && wF >= 0.95) _compBullets.push("Income remains fully W-2 across all years — limited tax flexibility."); } }
+            if (tLast > 0 && lowIncomeProfile) { _compBullets.push(`${_last.year}: ${((vLast.wages / tLast) * 100).toFixed(0)}% of the income sources entered are W-2 wages.`); }
+            else if (tLast > 0) { const wL = vLast.wages / tLast; _compBullets.push(`${_last.year}: ${wL >= 0.95 ? "Entirely W-2 wages — ordinary rates apply" : wL >= 0.8 ? `${(wL*100).toFixed(0)}% wages, ${((1-wL)*100).toFixed(0)}% investment` : `Mixed — ${(wL*100).toFixed(0)}% wages, ${((1-wL)*100).toFixed(0)}% investment/other`}.`); }
+            if (_multi && !lowIncomeProfile) { const vF = _incOf(_first); const tF = vF.wages + vF.capitalGains + vF.dividends + vF.interest + vF.other; if (tF > 0 && tLast > 0) { const wF = vF.wages / tF; const wL2 = vLast.wages / tLast; if (Math.abs(wL2 - wF) > 0.05) _compBullets.push(`Wage concentration ${wL2 > wF ? "increased" : "decreased"} from ${(wF*100).toFixed(0)}% to ${(wL2*100).toFixed(0)}% over the period.`); else if (wL2 >= 0.95 && wF >= 0.95) _compBullets.push("Income remains fully W-2 across all years — limited tax flexibility."); } }
           }
 
           // Deductions (condensed: latest + trend delta only)
-          if (_mLast?.deductionEfficiency != null) { const d = _mLast.deductionEfficiency; _dedBullets.push(`${_last.year}: ${_fmtP(d)} of total income offset by the standard/itemized deduction — ${d > 0.2 ? "strong sheltering" : d > 0.1 ? "moderate" : "low; this ratio isn't moved by 401k, IRA, or HSA contributions"}.`); }
+          if (_mLast?.deductionEfficiency != null && lowIncomeProfile) { _dedBullets.push(`${_last.year}: ${_fmtP(_mLast.deductionEfficiency)} of total income offset by the standard/itemized deduction.`); }
+          else if (_mLast?.deductionEfficiency != null) { const d = _mLast.deductionEfficiency; _dedBullets.push(`${_last.year}: ${_fmtP(d)} of total income offset by the standard/itemized deduction — ${d > 0.2 ? "strong sheltering" : d > 0.1 ? "moderate" : "low; this ratio isn't moved by 401k, IRA, or HSA contributions"}.`); }
           if (_multi && _mFirst?.deductionEfficiency != null && _mLast?.deductionEfficiency != null) { const d = _mLast.deductionEfficiency - _mFirst.deductionEfficiency; if (Math.abs(d) > 0.03) _dedBullets.push(`Below-AGI deduction ratio ${d > 0 ? "increased" : "decreased"} by ${Math.abs(d * 100).toFixed(1)}pp over ${_first.year}–${_last.year}.`); }
 
-          // Summary
-          if (_multi) { if (_lb && incomeCagr != null && incomeCagr > 0.1 && taxRateDelta != null && taxRateDelta > 0.03) _summaryBullets.push("Income transitioned from minimal base into taxable territory. Window for establishing tax-efficient habits is now."); else if (incomeCagr != null && incomeCagr > 0.1 && taxRateDelta != null && taxRateDelta > 0.03) _summaryBullets.push("Income growing aggressively but tax burden growing disproportionately."); else if (incomeCagr != null && incomeCagr < 0) _summaryBullets.push("Income contracting — shift to defensive optimization."); if (_mLast?.deductionEfficiency != null && _mLast.deductionEfficiency < 0.08) _summaryBullets.push(`Below-AGI deduction ratio of ${_fmtP(_mLast.deductionEfficiency)} is the largest gap between total income and taxable income this year.`); if (_mLast?.afterTaxMargin != null) _summaryBullets.push(`Retention: ${_fmtP(_mLast.afterTaxMargin)} — $${(_mLast.afterTaxMargin).toFixed(2)} kept per $1.00 earned.`); }
+          // Summary (section omitted for a low-income profile — no "$1.00 kept per $1.00 earned")
+          if (_multi && !lowIncomeProfile) { if (_lb && incomeCagr != null && incomeCagr > 0.1 && taxRateDelta != null && taxRateDelta > 0.03) _summaryBullets.push("Income transitioned from minimal base into taxable territory. Window for establishing tax-efficient habits is now."); else if (incomeCagr != null && incomeCagr > 0.1 && taxRateDelta != null && taxRateDelta > 0.03) _summaryBullets.push("Income growing aggressively but tax burden growing disproportionately."); else if (incomeCagr != null && incomeCagr < 0) _summaryBullets.push("Income contracting — shift to defensive optimization."); if (_mLast?.deductionEfficiency != null && _mLast.deductionEfficiency < 0.08) _summaryBullets.push(`Below-AGI deduction ratio of ${_fmtP(_mLast.deductionEfficiency)} is the largest gap between total income and taxable income this year.`); if (_mLast?.afterTaxMargin != null) _summaryBullets.push(`Retention: ${_fmtP(_mLast.afterTaxMargin)} — $${(_mLast.afterTaxMargin).toFixed(2)} kept per $1.00 earned.`); }
 
           // What This Means
           const _wtmBullets = [];
+          if (lowIncomeProfile) {
+            // Two plain statements; none of the margin / itemizing / "what to do next" bullets below apply.
+            const _zeroYrs = _sorted.filter(r => r.summary?.totalTax === 0).length;
+            if (_zeroYrs > 0) _wtmBullets.push(`Total tax (Line 24) was $0 in ${_zeroYrs} of ${_sorted.length} year${_sorted.length !== 1 ? "s" : ""}.`);
+            _wtmBullets.push("Total tax does not include refundable credits such as the Earned Income Tax Credit. Those are reported as payments and can produce a refund even when total tax is $0.");
+          } else {
           if (incomeCagr != null && incomeCagr > 0.1 && taxRateDelta != null && taxRateDelta > 0.01) _wtmBullets.push(`Effective tax rate rising ${(taxRateDelta * 100).toFixed(1)}pp while income grows — entering higher tax exposure phase.`);
           else if (incomeCagr != null && incomeCagr > 0.1 && !_incomeRoseTaxFell) _wtmBullets.push(`Income at ${_latestR ? _fmtD(_latestR.summary?.totalIncome) : "current level"} — tax drag will compound without deduction scaling.`);
           if (taxRateDelta != null && taxRateDelta > 0.02) _wtmBullets.push(`The ${(taxRateDelta * 100).toFixed(1)}pp rate increase means take-home margin will continue to compress without structural changes.`);
@@ -3892,6 +4079,7 @@ export default function TaxToBook() {
             _wtmBullets.push("Below-AGI deduction ratio is low — that specifically reflects the standard/itemized deduction, not above-the-line contributions.");
             _wtmBullets.push("What to do next: (1) Evaluate whether itemizing would beat the standard deduction. (2) Separately, review 401k, HSA, and IRA contribution levels — these reduce your overall tax bill but won't change this ratio. (3) Review deduction strategy annually as income scales.");
           }
+          } // end !lowIncomeProfile
 
           const _deepSections = [
             { title: "Income Trend Analysis", items: _incomeBullets },
@@ -3936,7 +4124,7 @@ export default function TaxToBook() {
                     { label: "Effective Tax Rate", value: pf(_latestM.effectiveTaxRate) },
                     { label: "After-Tax Margin", value: pf(_latestM.afterTaxMargin) },
                     { label: "Health Score", value: _latestM.healthScore != null ? `${_latestM.healthScore} — ${_latestM.healthLabel}` : "—" },
-                  ].map(k => (
+                  ].filter(k => !(lowIncomeProfile && k.label === "Health Score")).map(k => (
                     <div className="tv-pr-kpi-box" key={k.label}>
                       <div className="tv-pr-kpi-label">{k.label}</div>
                       <div className="tv-pr-kpi-value">{k.value}</div>
@@ -3947,7 +4135,12 @@ export default function TaxToBook() {
             )}
 
             {/* Dual tax rate clarification */}
-            {_latestM?.effectiveTaxRate != null && _latestM?.taxToIncome != null && (
+            {_zeroTaxLatest && _latestM?.effectiveTaxRate != null && (
+              <div className="tv-pr-insight-text" style={{ fontSize: "9pt", color: "#555", marginBottom: "10pt", lineHeight: 1.6 }}>
+                Total tax (Line 24) is $0 for {_latestR.year}, so the effective tax rate and tax / total income are both 0%.
+              </div>
+            )}
+            {!_zeroTaxLatest && _latestM?.effectiveTaxRate != null && _latestM?.taxToIncome != null && (
               <div className="tv-pr-insight-text" style={{ fontSize: "9pt", color: "#555", marginBottom: "10pt", lineHeight: 1.6 }}>
                 Effective Tax Rate ({(_latestM.effectiveTaxRate * 100).toFixed(1)}%) is based on taxable income after deductions.
                 Tax / Total Income ({(_latestM.taxToIncome * 100).toFixed(1)}%) is based on total income before deductions.
@@ -3961,8 +4154,8 @@ export default function TaxToBook() {
             {/* Prose summary */}
             {_proseParts.length > 0 && <div className="tv-pr-prose">{_proseParts.join(" ")}</div>}
 
-            {/* Priority Actions on page 1 */}
-            <div className="tv-pr-section">
+            {/* Priority Actions on page 1 (omitted when there are none — low-income profile) */}
+            {_actions.length > 0 && <div className="tv-pr-section">
               <div className="tv-pr-section-title">Priority Actions</div>
               {_actions.map((a, i) => (
                 <div key={i} style={{ marginBottom: "10pt", overflow: "hidden" }}>
@@ -3973,7 +4166,7 @@ export default function TaxToBook() {
                   </div>
                 </div>
               ))}
-            </div>
+            </div>}
 
             {_lb && <div style={{ fontSize: "8pt", color: "#888", paddingTop: "6pt", borderTop: "1pt solid #ddd", lineHeight: 1.5, marginBottom: "8pt" }}>* Low base: {trendData[0]?.year} income ${Math.round(trendData[0]?.totalIncome ?? 0).toLocaleString()} is below $10,000 — percentage growth rates suppressed.</div>}
 
@@ -4013,7 +4206,7 @@ export default function TaxToBook() {
               <div className="tv-pr-section">
                 <div className="tv-pr-section-title">Trend Narrative</div>
                 {overriddenInsights.map((t, i) => {
-                  const labelMap = { income: "Income:", afterTax: "After-Tax:", tax: "Tax Efficiency:" };
+                  const labelMap = { income: "Income:", afterTax: "After-Tax:", tax: lowIncomeProfile ? "Total Tax:" : "Tax Efficiency:" };
                   return (
                     <div className="tv-pr-trend-bullet" key={i}>
                       <span className="tv-pr-trend-bullet-label">{labelMap[t.metric] ?? "Insight:"}</span>
@@ -4150,7 +4343,7 @@ export default function TaxToBook() {
 
             <div className="tv-pr-footer">
               TaxToBook Financial Intelligence
-              {" · "}Generated from your tax data — no documents stored
+              {" · "}Generated in your browser from the numbers you entered. Nothing you enter leaves your browser.
               {" · "}{new Date().getFullYear()}
             </div>
 

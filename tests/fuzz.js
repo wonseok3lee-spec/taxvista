@@ -64,11 +64,25 @@
 // A9  Multi-year pipeline (mirror): incomeCagr/afterTaxCagr/     valid: always (single-year
 //     taxRateDelta finite-or-null; every narrative string clean. households exercise the
 //                                                               null paths).
+// A10 Low-income profile (isLowIncomeProfile in                  valid: whenever the pipeline
+//     calculateMetrics.js: every year taxable <= $23,850 and     reports lowIncomeProfile. Not
+//     tax <= 10% of taxable + $5). No sentence, tag or label on  applicable (and not counted)
+//     any surface may contain advice/judgement wording           otherwise.
+//     (LOW_INCOME_FORBIDDEN: 401(k), pre-tax, Roth, IRA, HSA,
+//     W-4, withholding, capital gains, itemizing, retroactive /
+//     optimization advice, "tax-efficient", "strong ...",
+//     "Strategy Confirmed"); no TRUE_OPTIMIZATION flag; no
+//     peak-risk text; no Priority Actions; and engine flag
+//     lowIncomeProfile must agree with the gate on every year.
 
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { calculateMetrics } from "../src/utils/calculateMetrics.js";
-import { YEAR_OPTIONS, runPipeline, collectNarrative } from "./app-mirror.js";
+import { calculateMetrics, isLowIncomeProfile } from "../src/utils/calculateMetrics.js";
+import { YEAR_OPTIONS, runPipeline, collectNarrative, collectAllText } from "./app-mirror.js";
+
+// Wording that must never reach a low-income-profile case (pre-tax contributions, 401(k), capital
+// gains, Roth, W-4, retroactive optimization, planning/optimization credit for a falling rate).
+export const LOW_INCOME_FORBIDDEN = /401\s*\(?k\)?|pre-tax|\bRoth\b|\bIRA\b|\bHSA\b|W-4|withholding|capital gains|tax-advantaged|itemizing|retroactive|optimization (decisions|review)|early optimization|improving efficiency|improvement in tax efficiency|Tax-efficient|Strong take-home|Strong deductions|Strong Take-Home|Strategy Confirmed|TRUE_OPTIMIZATION|favorable|well-managed|sheltered|will compound/i;
 
 export const DEFAULT_SEED = 20261018;
 export const DEFAULT_N = 5000;
@@ -287,6 +301,18 @@ export const EDGE_CASES = [
   { id: "E22-adjustments-exceed-income", years: [Y(Y4, false, { wages: 5000 }, [5000, -2000, 0, 0], { adjustments: 7000 })] },
   { id: "E23-only-social-security-field", years: [Y(Y4, false, { wages: 0, socialSecurity: 22000, additionalIncome: 24000 }, [46000, 46000, 30300, 3300])] },
   { id: "E24-single-year-NR-then-1040-same-income", years: [Y(Y3, true, { wages: 60000 }, [60000, 60000, 60000, 8500]), Y(Y4, false, { wages: 60000 }, [60000, 60000, 45400, 5200])] },
+  // Low-income profile shapes (the "Working Family" demo numbers, then variations)
+  { id: "E25-working-family-923-then-zero-tax", years: [
+    Y(Y0, false, { wages: 28000, interest: 20, dividends: 0, capitalGains: 0, additionalIncome: 0 }, [28020, 28020, 9220, 923], { adjustments: 0, deductions: 18800 }),
+    Y(Y1, false, { wages: 30000, interest: 25, dividends: 0, capitalGains: 0, additionalIncome: 0 }, [30025, 30025, 10625, 0], { adjustments: 0, deductions: 19400 }),
+    Y(Y2, false, { wages: 32500, interest: 80, dividends: 0, capitalGains: 0, additionalIncome: 0 }, [32580, 32580, 11780, 0], { adjustments: 0, deductions: 20800 }),
+    Y(Y3, false, { wages: 34000, interest: 140, dividends: 0, capitalGains: 0, additionalIncome: 0 }, [34140, 34140, 12240, 0], { adjustments: 0, deductions: 21900 }),
+    Y(Y4, false, { wages: 36000, interest: 150, dividends: 0, capitalGains: 0, additionalIncome: 0 }, [36150, 36150, 12525, 0], { adjustments: 0, deductions: 23625 })] },
+  { id: "E26-zero-tax-every-year-positive-taxable", years: [Y(Y3, false, { wages: 30000 }, [30000, 30000, 10600, 0]), Y(Y4, false, { wages: 33000 }, [33000, 33000, 11100, 0])] },
+  { id: "E27-zero-tax-then-tax-returns", years: [Y(Y3, false, { wages: 31000 }, [31000, 31000, 9100, 0]), Y(Y4, false, { wages: 36000 }, [36000, 36000, 13000, 1300])] },
+  { id: "E28-low-income-single-year-zero-tax", years: [Y(Y4, false, { wages: 29000 }, [29000, 29000, 7100, 0])] },
+  { id: "E29-low-income-low-base-income-fall", years: [Y(Y3, false, { wages: 9000 }, [9000, 9000, 0, 0]), Y(Y4, false, { wages: 6000 }, [6000, 6000, 0, 0])] },
+  { id: "E30-gate-boundary-23850-at-10pct", years: [Y(Y3, false, { wages: 40000 }, [40000, 40000, 23850, 2390]), Y(Y4, false, { wages: 40000 }, [40000, 40000, 23851, 2385])] },
 ].map((c, i) => ({ ...c, index: `E${i + 1}`, tier: "valid", profile: "edge", forms: c.years.map(y => (y.isNR ? "1040-NR" : "1040")), features: ["edge"] }));
 
 // ── WARNED tier: reachable through the UI with a validation warning ────────
@@ -329,6 +355,7 @@ const KNOWN_LABELS = new Set([
   "Strong deductions", "Average deductions", "Low deductions",
   "Strong take-home", "Moderate take-home", "High tax drag",
   "⚠ Loss-driven", "⚠ Income-driven", "⚠ Contraction", "⚠ Contraction-driven",
+  "$0 total tax", "Tax: 10% or less", // low-income profile (the only tag shown there)
 ]);
 const BAD_TEXT = /NaN|undefined|Infinity/;
 
@@ -467,6 +494,27 @@ export function checkPipeline(p) {
   walkNumbers({ strategyPhase: p.strategyPhase, trend: p.overriddenInsights, strategyTab: p.strategyTab, yearInsights: p.yearInsights, why: p.whyBullets, overview: p.overviewSentence }, "pipeline", bad);
   for (const b of bad) F("A9-pipeline", b);
   for (const n of collectNarrative(p)) if (typeof n.text !== "string" || !n.text.trim()) F("A9-pipeline", `empty narrative at ${n.surface}`);
+
+  // A10 — low-income profile wording
+  const gate = isLowIncomeProfile(p.results.map(r => r.summary));
+  if (p.lowIncomeProfile !== gate) F("A10-low-income", `pipeline lowIncomeProfile ${p.lowIncomeProfile} ≠ gate ${gate}`);
+  for (const m of p.metrics) if (m.lowIncomeProfile !== gate) F("A10-low-income", `engine lowIncomeProfile ${m.lowIncomeProfile} ≠ gate ${gate}`);
+  if (gate) {
+    for (const n of collectAllText(p)) {
+      if (typeof n.text !== "string" || !n.text.trim()) { F("A10-low-income", `empty text at ${n.surface}`); continue; }
+      const hit = n.text.match(LOW_INCOME_FORBIDDEN);
+      if (hit) F("A10-low-income", `${n.year ?? "all"} ${n.surface}: "${hit[0]}" in "${n.text.slice(0, 100)}"`);
+      if (BAD_TEXT.test(n.text)) F("A10-low-income", `bad token at ${n.surface}: "${n.text.slice(0, 80)}"`);
+    }
+    for (const m of p.metrics) {
+      if ((m.falseSignals ?? []).some(s => s.flag === "TRUE_OPTIMIZATION")) F("A10-low-income", "TRUE_OPTIMIZATION raised");
+      const sg = m.insights?.signals ?? {};
+      if (sg.agi || sg.deduction || sg.margin) F("A10-low-income", `judgement tag shown: ${[sg.agi, sg.deduction, sg.margin].filter(Boolean).map(s => s.label).join(", ")}`);
+    }
+    if (p.peakRiskYear != null) F("A10-low-income", "peak-risk year reported");
+    if (p.strategyTab?.actions?.length) F("A10-low-income", "Priority Actions listed");
+    if (p.strategyTab?.tags?.length) F("A10-low-income", "print tags listed");
+  }
   return fails;
 }
 
@@ -511,7 +559,7 @@ function main() {
 
   const population = generatePopulation(opts.seed, opts.n);
   const counts = { generated: 0, passed: 0, failed: 0, skippedAssertions: {}, invariantRejected: 0 };
-  const coverage = { byFormMix: {}, byYears: {}, byProfile: {}, byFeature: {} };
+  const coverage = { byFormMix: {}, byYears: {}, byProfile: {}, byFeature: {}, lowIncomeProfile: 0, lowIncomeWithZeroTaxYear: 0 };
   const bump = (o, k) => { o[k] = (o[k] ?? 0) + 1; };
   const validFailures = [];
 
@@ -523,6 +571,7 @@ function main() {
     bump(coverage.byFormMix, mix); bump(coverage.byYears, h.years.length); bump(coverage.byProfile, h.profile);
     for (const f of h.features) bump(coverage.byFeature, f);
     const res = runHousehold(h);
+    if (res.pipeline?.lowIncomeProfile) { coverage.lowIncomeProfile++; if (res.pipeline.results.some(r => r.summary.totalTax === 0 && r.summary.taxableIncome > 0)) coverage.lowIncomeWithZeroTaxYear++; }
     const fails = [];
     if (res.exception) fails.push({ year: null, assertion: "A1-exception", message: String(res.exception?.stack ?? res.exception) });
     for (const yr of res.yearResults) {
@@ -594,6 +643,7 @@ function main() {
   console.log("by # of years: " + JSON.stringify(Object.fromEntries(Object.entries(coverage.byYears).sort())));
   console.log("by profile:    " + JSON.stringify(coverage.byProfile));
   console.log("by feature:    " + JSON.stringify(coverage.byFeature));
+  console.log(`A10 low-income profile: ${coverage.lowIncomeProfile} households checked (${coverage.lowIncomeWithZeroTaxYear} with a $0-tax year on positive taxable income)`);
   console.log(`\nDone in ${Date.now() - t0} ms. Exit code ${counts.failed ? 1 : 0}.`);
   process.exit(counts.failed ? 1 : 0);
 }
