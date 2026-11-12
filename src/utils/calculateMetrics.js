@@ -1,38 +1,59 @@
-// Shared "high income" cutoff — several narrative branches (here and in TaxVista_Step1.jsx)
-// change their advice above this line, so it's centralized instead of hardcoded per site.
-export const HIGH_INCOME_THRESHOLD = 250000;
+// calculateMetrics — pure per-year metrics for one set of Form 1040 figures.
+//
+// Wording rules for every string produced here (and in TaxVista_Step1.jsx):
+//   • Total income minus total tax (Line 24) is "income after total tax" — never take-home pay.
+//     Line 24 can include taxes other than income tax (for example self-employment tax).
+//   • Sentences state what the figures are and how they changed, not why, and give no advice.
+//   • No score, rating, band word or named "flag": a tag is a value with its denominator
+//     ("Total tax ÷ taxable income: 10.0%"), an observation is a sentence with the figures in it.
+//   • AGI minus taxable income is "the difference between AGI and taxable income".
+//   • A percentage change is only computed from a positive base; an undefined ratio is reported as n/a.
 
-// ─── LOW-INCOME PROFILE GATE ─────────────────────────────────────────────────
-// Rule: the analysis is a "low-income profile" when EVERY year entered has
-//   (a) taxable income (Line 15) between $0 and $23,850, and
-//   (b) total tax (Line 24) between $0 and 10% of that taxable income (+$5 for Tax Table rounding).
-// $23,850 is the highest top-of-the-10%-bracket of any filing status in 2021–2025 (married filing
-// jointly, 2025 — Rev. Proc. 2024-40). The app collects no filing status, so this is the closest
-// it can get to "every year sits inside the 10% bracket": income that low, taxed at 10% or less.
-// It covers both shapes of the Working Family demo: 2021 (total tax $923 on $9,220 taxable, 10%)
-// and 2022–2025 (total tax $0 because the Child Tax Credit offsets the tax).
-// When the gate is on, wording that judges or advises (tax-efficient / strong take-home / strong
-// deductions tags, pre-tax-contribution, 401k, capital-gains, W-4 and optimization sentences,
-// TRUE_OPTIMIZATION, the health score) is replaced by plain statements of the figures entered.
-export const LOW_INCOME_TAXABLE_MAX = 23850;
-export const LOW_INCOME_TAX_TABLE_ROUNDING = 5;
-export function isLowIncomeProfile(summaries) {
-  return Array.isArray(summaries) && summaries.length > 0 && summaries.every((s) => {
-    const taxable = s?.taxableIncome;
-    const tax = s?.totalTax;
-    return typeof taxable === "number" && typeof tax === "number"
-      && taxable >= 0 && taxable <= LOW_INCOME_TAXABLE_MAX
-      && tax >= 0 && tax <= taxable * 0.10 + LOW_INCOME_TAX_TABLE_ROUNDING;
-  });
+const pct1 = (v) => (v * 100).toFixed(1);
+const dollars = (v) => (v < 0 ? "-$" : "$") + Math.round(Math.abs(v)).toLocaleString();
+const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+
+// Income components the wizard collects, in display order.
+export const INCOME_COMPONENTS = [
+  { key: "wages",            label: "Wages" },
+  { key: "capitalGains",     label: "Capital gain/loss" },
+  { key: "dividends",        label: "Dividends" },
+  { key: "interest",         label: "Interest" },
+  { key: "additionalIncome", label: "Other income" },
+];
+
+// Income composition for one year — the single definition used by the Horizontal chart, the
+// Vertical chart and the print report.
+//   positiveTotal       = sum of the components that are > 0
+//   share (per component) = component ÷ positiveTotal, for components > 0 ("share of positive income
+//                           sources entered"); a component ≤ 0 has share 0 and is NOT part of the chart
+//   losses              = every component < 0, listed with its dollar amount
+//   lossTotal           = sum of |component| over the losses
+//   componentSum        = positiveTotal − lossTotal        (what the entered components add up to)
+//   unreconciled        = entered total income − componentSum   (shown as a plain difference when ≠ 0;
+//                         nothing is adjusted or invented to close it)
+// Entered figures are never changed.
+export function incomeComposition(income, totalIncome) {
+  const parts = INCOME_COMPONENTS.map(({ key, label }) => ({ key, label, amount: isNum(income?.[key]) ? income[key] : 0, entered: isNum(income?.[key]) }));
+  const positiveTotal = parts.reduce((s, p) => s + Math.max(p.amount, 0), 0);
+  const losses = parts.filter(p => p.amount < 0).map(p => ({ key: p.key, label: p.label, amount: p.amount }));
+  const lossTotal = losses.reduce((s, p) => s - p.amount, 0);
+  const componentSum = positiveTotal - lossTotal;
+  const unreconciled = isNum(totalIncome) ? totalIncome - componentSum : null;
+  return {
+    parts: parts.map(p => ({ ...p, share: positiveTotal > 0 ? Math.max(p.amount, 0) / positiveTotal : null })),
+    positiveTotal, losses, lossTotal, componentSum,
+    enteredTotal: isNum(totalIncome) ? totalIncome : null,
+    unreconciled,
+  };
 }
 
 export function calculateMetrics(data, compare) {
   const { income, summary } = data;
   const { totalIncome, totalTax } = summary;
 
-  // Clip each component to >= 0 before summing/dividing — matches vPieData and the
-  // "Income Sources" chart, so a capital loss can't blow the composition % past 100%
-  // or negative (a loss can't shrink another source's share of the pie below zero).
+  // Share of positive income sources: each component clipped to >= 0, divided by the sum of the
+  // clipped components (see incomeComposition above — same definition).
   const wagesClipped      = Math.max(income.wages ?? 0, 0);
   const capitalGainsClipped = Math.max(income.capitalGains ?? 0, 0);
   const interestClipped   = Math.max(income.interest ?? 0, 0);
@@ -57,7 +78,7 @@ export function calculateMetrics(data, compare) {
 
   const afterTaxIncome    = totalIncome != null && totalTax != null ? totalIncome - totalTax : null;
   // Ratios over total income are only meaningful when total income is positive. A loss year
-  // (negative Line 9) would otherwise flip signs and read as 100% deductions / 100% margin.
+  // (negative Line 9) would otherwise flip signs.
   const agiRatio          = totalIncome > 0 && agi != null        ? agi / totalIncome : null;
   const taxableRatio      = agi > 0      && taxableIncome != null ? taxableIncome / agi : null;
   const effectiveTaxRate  = taxableIncome && totalTax != null  ? totalTax / taxableIncome : null;
@@ -66,61 +87,43 @@ export function calculateMetrics(data, compare) {
   const afterTaxMargin    = totalIncome > 0 && afterTaxIncome != null ? afterTaxIncome / totalIncome : null;
 
   const cg = income.capitalGains ?? 0;
-  const hasCapitalLoss = cg < 0;
-  const isLossDriven = cg < 0 && totalIncome > 0 && Math.abs(cg) > totalIncome * 0.10;
 
-  // === FALSE SIGNAL DETECTION ===
+  // === YEAR-OVER-YEAR OBSERVATIONS ===
+  // Plain sentences that restate figures when a fixed numeric condition holds between this year and
+  // the prior year. They carry no name, rank or score. `key` is internal (never shown).
   const c = compare || {};
-  const lowIncomeProfile = c.lowIncomeProfile === true; // set by the caller from isLowIncomeProfile() over all years
   const priorIncome = c.priorIncome ?? null;
-  // A zero/negative prior year has no meaningful % change (and flips the sign), so the YoY-based
-  // signals (INCOME_COLLAPSE, FALSE_EFFICIENCY, DEDUCTION_ILLUSION, TRUE_OPTIMIZATION) stay quiet.
+  // A zero/negative prior year has no meaningful % change, so the year-over-year observations stay quiet.
   const incomeYoY = priorIncome > 0 ? (totalIncome - priorIncome) / priorIncome : null;
   const etrYoY = c.priorETR != null && effectiveTaxRate != null ? effectiveTaxRate - c.priorETR : null;
   const deductionYoY = c.priorDE != null && deductionEfficiency != null ? deductionEfficiency - c.priorDE : null;
+  const incomeMove = incomeYoY != null ? `total income fell ${pct1(Math.abs(incomeYoY))}% (${dollars(priorIncome)} to ${dollars(totalIncome)})` : "";
 
-  const falseSignals = [];
-  if (etrYoY != null && etrYoY < -0.02 && incomeYoY != null && incomeYoY < -0.10) {
-    falseSignals.push({ flag: "FALSE_EFFICIENCY", severity: "HIGH", override: "Tax efficiency appears improved, but is primarily driven by reduced income, not structural optimization." });
-  }
-  if (cg < 0 && totalIncome > 0 && Math.abs(cg) > totalIncome * 0.10 && etrYoY != null && etrYoY < 0) {
-    falseSignals.push({ flag: "LOSS_DISTORTION", severity: "HIGH", override: "Lower tax burden is partially driven by realized losses, which may not reflect sustainable tax efficiency." });
-  }
+  const observations = [];
+  // Total income down more than 30%
   if (incomeYoY != null && incomeYoY < -0.30) {
-    falseSignals.push({ flag: "INCOME_COLLAPSE", severity: "CRITICAL", override: "Income has declined significantly. Tax metrics may appear improved but reflect contraction, not optimization." });
+    observations.push({ key: "incomeDrop", text: `Total income fell ${pct1(Math.abs(incomeYoY))}% from the prior year (${dollars(priorIncome)} to ${dollars(totalIncome)}).` });
   }
+  // Effective tax rate down more than 2 points while total income is down more than 10%
+  if (etrYoY != null && etrYoY < -0.02 && incomeYoY != null && incomeYoY < -0.10) {
+    observations.push({ key: "rateAndIncomeDown", text: `Compared with the prior year, total tax ÷ taxable income fell ${pct1(Math.abs(etrYoY))} percentage points (${pct1(c.priorETR)}% to ${pct1(effectiveTaxRate)}%) and ${incomeMove}.` });
+  }
+  // Capital loss above 10% of total income in a year the effective tax rate fell
+  if (cg < 0 && totalIncome > 0 && Math.abs(cg) > totalIncome * 0.10 && etrYoY != null && etrYoY < 0) {
+    observations.push({ key: "capitalLoss", text: `This year includes a capital loss of ${dollars(Math.abs(cg))}, equal to ${pct1(Math.abs(cg) / totalIncome)}% of total income; total tax ÷ taxable income was ${pct1(c.priorETR)}% the prior year and ${pct1(effectiveTaxRate)}% this year.` });
+  }
+  // (AGI − taxable income) ÷ total income up more than 3 points while total income is down more than 10%
   if (deductionYoY != null && deductionYoY > 0.03 && incomeYoY != null && incomeYoY < -0.10) {
-    falseSignals.push({ flag: "DEDUCTION_ILLUSION", severity: "MEDIUM", override: "Higher deduction ratios are influenced by lower income, not necessarily increased tax planning activity." });
+    observations.push({ key: "differenceShareUp", text: `Compared with the prior year, AGI − taxable income rose from ${pct1(c.priorDE)}% to ${pct1(deductionEfficiency)}% of total income and ${incomeMove}.` });
   }
-  // Low-income profile: a falling rate there comes from credits or the 10% bracket, never from planning.
-  if (!lowIncomeProfile && incomeYoY != null && incomeYoY > 0.05 && etrYoY != null && etrYoY < -0.01 && deductionYoY != null && deductionYoY > 0.01) {
-    falseSignals.push({ flag: "TRUE_OPTIMIZATION", severity: "POSITIVE", override: "Tax efficiency improved alongside income growth — indicates effective tax structuring." });
-  }
-  // RULE 6 — Capital Gain Spike (one-time event)
+  // Capital gain above 35% of total income and more than 3× the prior year's gain
   const priorCapGains = c.priorCapGains ?? null;
-  if (cg > 0 && totalIncome > 0 && cg > totalIncome * 0.35 && (priorCapGains === null || cg > priorCapGains * 3)) {
-    falseSignals.push({ flag: "ONE_TIME_EVENT", severity: "MEDIUM", override: "Income growth this year includes a significant capital gain that may be non-recurring. Core earnings growth may differ from total income growth." });
+  const capitalGainSpike = cg > 0 && totalIncome > 0 && cg > totalIncome * 0.35 && (priorCapGains === null || cg > priorCapGains * 3);
+  if (capitalGainSpike) {
+    observations.push({ key: "capitalGainShare", text: `Capital gain of ${dollars(cg)} is ${pct1(cg / totalIncome)}% of total income this year${isNum(priorCapGains) ? `, compared with ${dollars(priorCapGains)} the prior year` : ""}.` });
   }
-  const priorityOrder = ["CRITICAL", "HIGH", "MEDIUM", "POSITIVE"];
-  falseSignals.sort((a, b) => priorityOrder.indexOf(a.severity) - priorityOrder.indexOf(b.severity));
-  const primarySignal = falseSignals[0] ?? null;
 
-  // === FINANCIAL HEALTH SCORE ===
-  let healthScore = 50;
-  if (falseSignals.some(s => s.flag === "TRUE_OPTIMIZATION")) healthScore += 20;
-  if (effectiveTaxRate != null && effectiveTaxRate < 0.15) healthScore += 10;
-  if (deductionEfficiency != null && deductionEfficiency > 0.20) healthScore += 10;
-  if (afterTaxMargin != null && afterTaxMargin > 0.80) healthScore += 10;
-  if (falseSignals.some(s => s.flag === "INCOME_COLLAPSE")) healthScore -= 30;
-  if (falseSignals.some(s => s.flag === "FALSE_EFFICIENCY")) healthScore -= 25;
-  if (falseSignals.some(s => s.flag === "LOSS_DISTORTION")) healthScore -= 20;
-  if (falseSignals.some(s => s.flag === "DEDUCTION_ILLUSION")) healthScore -= 10;
-  if (falseSignals.some(s => s.flag === "ONE_TIME_EVENT")) healthScore -= 5;
-  healthScore = Math.max(0, Math.min(100, healthScore));
-  const healthLabel = healthScore >= 80 ? "Strong" : healthScore >= 60 ? "Stable" : healthScore >= 40 ? "Moderate" : healthScore >= 20 ? "At Risk" : "Critical";
-  const healthColor = healthScore >= 80 ? "positive" : healthScore >= 60 ? "neutral" : healthScore >= 40 ? "caution" : "danger";
-
-  const insights = generateInsights({ agiRatio, effectiveTaxRate, deductionEfficiency, afterTaxMargin, hasCapitalLoss, isLossDriven, primarySignal, incomeYoY, totalIncome, lowIncomeProfile, taxableIncome, totalTax, taxToIncome }, compare);
+  const insights = generateInsights({ effectiveTaxRate, taxToIncome, deductionEfficiency, afterTaxMargin, observations, totalIncome, taxableIncome, totalTax, adjustments: data.adjustments?.totalAdjustments }, compare);
 
   return {
     incomeBreakdown: {
@@ -130,6 +133,7 @@ export function calculateMetrics(data, compare) {
       dividendsPct,
       otherPct,
     },
+    composition: incomeComposition(income, totalIncome),
     taxRate:            taxToIncome,
     afterTaxIncome,
     agiRatio,
@@ -138,196 +142,85 @@ export function calculateMetrics(data, compare) {
     taxToIncome,
     deductionEfficiency,
     afterTaxMargin,
-    isLossDriven,
-    lowIncomeProfile,
-    falseSignals,
-    primarySignal,
-    healthScore,
-    healthLabel,
-    healthColor,
+    observations,
+    // Capital gain above 35% of total income and over 3× the prior year's gain (used for one trend sentence).
+    capitalGainShare: capitalGainSpike ? cg / totalIncome : null,
     insights,
   };
 }
 
-function generateInsights({ agiRatio, effectiveTaxRate, deductionEfficiency, afterTaxMargin, hasCapitalLoss, isLossDriven, primarySignal, incomeYoY, totalIncome, lowIncomeProfile, taxableIncome, totalTax, taxToIncome }, compare) {
+function generateInsights({ effectiveTaxRate, taxToIncome, deductionEfficiency, afterTaxMargin, observations, totalIncome, taxableIncome, totalTax, adjustments }, compare) {
+  // Tags: each one is a value and what it is divided by. No band words, no colour levels.
   const signals = { agi: null, tax: null, deduction: null, margin: null };
+  if (isNum(adjustments)) signals.agi = { label: `Adjustments: ${dollars(adjustments)}` };
+  if (totalTax === 0 && isNum(totalIncome) && totalIncome !== 0) signals.tax = { label: "Total tax: $0" };
+  else if (effectiveTaxRate != null) signals.tax = { label: `Total tax ÷ taxable income: ${pct1(effectiveTaxRate)}%` };
+  else if (taxToIncome != null) signals.tax = { label: `Total tax ÷ total income: ${pct1(taxToIncome)}%` };
+  if (deductionEfficiency != null) signals.deduction = { label: `AGI − taxable income: ${pct1(deductionEfficiency)}% of total income` };
+  if (afterTaxMargin != null) signals.margin = { label: `Income after total tax: ${pct1(afterTaxMargin)}% of total income` };
 
-  // Low-income profile (see isLowIncomeProfile): one neutral tax tag, no judgement tags, plain summary.
-  if (lowIncomeProfile) {
-    if (effectiveTaxRate != null) {
-      signals.tax = totalTax === 0
-        ? { label: "$0 total tax", level: "mid" }
-        : { label: "Tax: 10% or less", level: "mid" };
-    }
-    const items = [];
-    if (primarySignal && (primarySignal.severity === "CRITICAL" || primarySignal.severity === "HIGH")) {
-      items.push({ text: primarySignal.override, metric: "etr" });
-    }
-    if (effectiveTaxRate != null) {
-      if (totalTax === 0) {
-        items.push({ text: `Total tax: $0 on $${Math.round(taxableIncome).toLocaleString()} of taxable income — nonrefundable credits (such as the Child Tax Credit) or 0% rates can offset the tax entirely`, metric: "etr" });
-      } else {
-        const ttiText = taxToIncome != null ? `; total tax is ${(taxToIncome * 100).toFixed(1)}% of total income` : "";
-        items.push({ text: `Effective tax rate: ${(effectiveTaxRate * 100).toFixed(1)}% of taxable income${ttiText}`, metric: "etr" });
-      }
-    }
-    if (deductionEfficiency != null) {
-      const dePct = (deductionEfficiency * 100).toFixed(1);
-      items.push({ text: `Below-AGI deduction ratio: ${dePct}% — the standard/itemized deduction covers ${dePct}% of total income`, metric: "deduction" });
-    }
-    return { signals, summary: items.length ? items : null };
-  }
-
-  if (agiRatio != null) {
-    if (agiRatio > 0.9)       signals.agi = { label: "Few income adjustments",   level: "low"  };
-    else if (agiRatio > 0.7)  signals.agi = { label: "Some income adjustments",  level: "mid"  };
-    else                      signals.agi = { label: "Well-structured income",    level: "high" };
-  }
-
-  if (effectiveTaxRate != null) {
-    if (effectiveTaxRate > 0.25)      signals.tax = { label: "High tax burden", level: "low"  };
-    else if (effectiveTaxRate > 0.15) signals.tax = { label: "Tax: moderate",   level: "mid"  };
-    else                              signals.tax = { label: "Tax-efficient",    level: "high" };
-  }
-
-  if (deductionEfficiency != null) {
-    if (deductionEfficiency > 0.2)      signals.deduction = { label: "Strong deductions",  level: "high" };
-    else if (deductionEfficiency > 0.1) signals.deduction = { label: "Average deductions", level: "mid"  };
-    else                                signals.deduction = { label: "Low deductions",      level: "low"  };
-  }
-
-  if (afterTaxMargin != null) {
-    if (afterTaxMargin > 0.8)       signals.margin = { label: "Strong take-home",   level: "high" };
-    else if (afterTaxMargin > 0.6)  signals.margin = { label: "Moderate take-home", level: "mid"  };
-    else                            signals.margin = { label: "High tax drag",       level: "low"  };
-  }
-
-  // Override positive signal tags when false signal is CRITICAL or HIGH
-  if (primarySignal && (primarySignal.severity === "CRITICAL" || primarySignal.severity === "HIGH")) {
-    if (signals.tax?.level === "high")      signals.tax       = { label: "\u26A0 Loss-driven",   level: "low" };
-    if (signals.deduction?.level === "high") signals.deduction = { label: "\u26A0 Income-driven", level: "low" };
-    if (signals.margin?.level === "high")   signals.margin    = { label: "\u26A0 Contraction",   level: "low" };
-  }
-
-  // Contraction-driven deduction rise: override deduction tag when income shrank
-  // (runs after CRITICAL/HIGH override so Income-driven / Loss-driven tags take priority)
-  if (incomeYoY != null && incomeYoY < -0.05 && signals.deduction && signals.deduction.level !== "low") {
-    signals.deduction = { label: "\u26A0 Contraction-driven", level: "low" };
-  }
-
-  const summary = buildSummary({ ...signals, effectiveTaxRate, deductionEfficiency, afterTaxMargin, hasCapitalLoss, isLossDriven, primarySignal, incomeYoY, totalIncome }, compare);
+  const summary = buildSummary({ effectiveTaxRate, deductionEfficiency, afterTaxMargin, observations, totalIncome, taxableIncome, totalTax }, compare);
 
   return { signals, summary };
 }
 
-// compare: optional { priorETR, avgETR, priorDE, avgDE, priorATM } for cross-year context
-function buildSummary({ agi, tax, deduction, margin, effectiveTaxRate, deductionEfficiency, afterTaxMargin, hasCapitalLoss, isLossDriven, primarySignal, incomeYoY, totalIncome }, compare) {
+// compare: optional { priorETR, avgETR, priorDE, avgDE } for cross-year context.
+// Every item is a statement of this year's figures and, where a prior year exists, how they differ.
+function buildSummary({ effectiveTaxRate, deductionEfficiency, afterTaxMargin, observations, totalIncome, taxableIncome, totalTax }, compare) {
   const items = [];
   const c = compare || {};
-  const isContracting = incomeYoY != null && incomeYoY < -0.05;
-  const isHighIncome  = totalIncome != null && totalIncome > HIGH_INCOME_THRESHOLD;
 
-  // False signal override — must appear first when severity is CRITICAL or HIGH
-  if (primarySignal && (primarySignal.severity === "CRITICAL" || primarySignal.severity === "HIGH")) {
-    items.push({ text: primarySignal.override, metric: "etr" });
-  } else if (isLossDriven && effectiveTaxRate != null && afterTaxMargin != null) {
-    items.push({ text: `Tax reduction was primarily driven by capital losses — not by structural optimization. Effective tax rate: ${(effectiveTaxRate * 100).toFixed(1)}%, retaining ${(afterTaxMargin * 100).toFixed(1)}% of total income after tax.`, metric: "etr" });
-  }
+  // Year-over-year observations come first.
+  for (const o of observations) items.push({ text: o.text, metric: "etr" });
 
-  // Line 1: effective tax rate — must include comparison
-  if (effectiveTaxRate != null) {
-    const etrPct = (effectiveTaxRate * 100).toFixed(1);
+  // Line 1: total tax against taxable income
+  const marginText = afterTaxMargin != null ? `; income after total tax is ${pct1(afterTaxMargin)}% of total income` : "";
+  if (totalTax === 0 && isNum(taxableIncome) && isNum(totalIncome) && totalIncome !== 0) {
+    // $0 total tax: say so once instead of quoting 0.0% rates (and no n/a rate when taxable income is also $0).
+    items.push({ text: taxableIncome > 0 ? `Total tax: $0 on ${dollars(taxableIncome)} of taxable income` : "Total tax: $0; taxable income is $0", metric: "etr" });
+  } else if (effectiveTaxRate != null) {
+    const etrPct = pct1(effectiveTaxRate);
     let compText = "";
     if (c.priorETR != null) {
       const delta = effectiveTaxRate - c.priorETR;
-      const priorPct = (c.priorETR * 100).toFixed(1);
+      const priorPct = pct1(c.priorETR);
       const absDelta = Math.abs(delta);
-      const capLossCaveat = delta < -0.005 && hasCapitalLoss ? " (partly driven by capital losses reducing taxable income, not solely structural optimization)" : "";
       compText = absDelta > 0.01
-        ? `, ${delta > 0 ? "up" : "down"} ${(absDelta * 100).toFixed(1)} percentage points from ${priorPct}% prior year — ${delta > 0 ? "rising tax burden" : "improving efficiency"}${capLossCaveat}`
+        ? `, ${delta > 0 ? "up" : "down"} ${pct1(absDelta)} percentage points from ${priorPct}% prior year`
         : absDelta > 0.002
         ? `, slightly ${delta > 0 ? "increased" : "decreased"} from ${priorPct}% prior year`
-        : `, essentially unchanged from ${priorPct}% prior year — stable tax burden`;
+        : `, essentially unchanged from ${priorPct}% prior year`;
     } else if (c.avgETR != null) {
       const delta = effectiveTaxRate - c.avgETR;
-      const avgPct = (c.avgETR * 100).toFixed(1);
+      const avgPct = pct1(c.avgETR);
       compText = Math.abs(delta) > 0.005
-        ? `, ${delta > 0 ? "above" : "below"} the multi-year average of ${avgPct}% by ${Math.abs(delta * 100).toFixed(1)} percentage points`
+        ? `, ${delta > 0 ? "above" : "below"} the multi-year average of ${avgPct}% by ${pct1(Math.abs(delta))} percentage points`
         : `, in line with the multi-year average of ${avgPct}%`;
     }
-    const atmText = afterTaxMargin != null
-      ? `, retaining ${(afterTaxMargin * 100).toFixed(1)}% of total income after tax`
-      : "";
-    // Only emit if we have a comparison OR an afterTaxMargin comparison
-    if (compText || afterTaxMargin != null) {
-      items.push({ text: `Effective tax rate: ${etrPct}%${compText}${atmText}`, metric: "etr" });
-    }
+    items.push({ text: `Effective tax rate: ${etrPct}%${compText}${marginText}`, metric: "etr" });
+  } else if (isNum(totalTax) && isNum(taxableIncome) && isNum(totalIncome) && totalIncome !== 0) {
+    // Taxable income is $0, so total tax ÷ taxable income is undefined.
+    items.push({ text: `Effective tax rate: n/a (taxable income is $0); total tax is ${dollars(totalTax)}${marginText}`, metric: "etr" });
   }
 
-  // Line 2: below-AGI deduction ratio — must include comparison
+  // Line 2: AGI minus taxable income, as a share of total income
   if (deductionEfficiency != null) {
-    const dePct = (deductionEfficiency * 100).toFixed(1);
+    const dePct = pct1(deductionEfficiency);
     let compText = "";
     if (c.priorDE != null) {
       const delta = deductionEfficiency - c.priorDE;
-      const priorPct = (c.priorDE * 100).toFixed(1);
+      const priorPct = pct1(c.priorDE);
       compText = Math.abs(delta) > 0.01
-        ? ` (${delta > 0 ? "up" : "down"} ${(Math.abs(delta) * 100).toFixed(1)}pp from ${priorPct}% prior year)`
+        ? ` (${delta > 0 ? "up" : "down"} ${pct1(Math.abs(delta))}pp from ${priorPct}% prior year)`
         : Math.abs(delta) > 0.002
         ? ` (slightly ${delta > 0 ? "up" : "down"} from ${priorPct}% prior year)`
         : ` (essentially unchanged from ${priorPct}% prior year)`;
     } else if (c.avgDE != null) {
-      const avgPct = (c.avgDE * 100).toFixed(1);
-      compText = ` (vs ${avgPct}% multi-year average)`;
+      compText = ` (vs ${pct1(c.avgDE)}% multi-year average)`;
     }
-    if (deduction?.level === "low") {
-      const lowAction = isHighIncome
-        ? `the Standard Deduction is a fixed IRS amount — at this income level it naturally covers only ${dePct}% of gross. This ratio only rises with itemized deductions; 401k, HSA, IRA, and Mega Backdoor Roth reduce your overall tax bill but don't move this specific number`
-        : `only ${dePct}% of total income offset by the standard/itemized deduction, leaving ${(100 - Number(dePct)).toFixed(1)}% fully taxable`;
-      items.push({ text: `Below-AGI deduction ratio: ${dePct}%${compText} — ${lowAction}`, metric: "deduction" });
-    } else if (deduction?.level === "high") {
-      const highAction = isContracting
-        ? `${dePct}% reflects income contraction outpacing a flat standard deduction, not active sheltering`
-        : `${dePct}% of total income sheltered by the standard/itemized deduction`;
-      items.push({ text: `Below-AGI deduction ratio: ${dePct}%${compText} — ${highAction}`, metric: "deduction" });
-    } else {
-      const midAction = isContracting
-        ? "moderate — reflects the standard/itemized deduction; income contraction makes liquidity the higher priority right now"
-        : "moderate — reflects the standard/itemized deduction relative to total income; this ratio doesn't move with 401k, IRA, or HSA contributions";
-      items.push({ text: `Below-AGI deduction ratio: ${dePct}%${compText} — ${midAction}`, metric: "deduction" });
-    }
-  }
-
-  // Line 3: action — tied to specific metrics with comparison context
-  if (deduction?.level === "low" && deductionEfficiency != null && afterTaxMargin != null) {
-    const dePct = (deductionEfficiency * 100).toFixed(1);
-    const atmPct = (afterTaxMargin * 100).toFixed(1);
-    let deAction;
-    if (isContracting) {
-      deAction = "this ratio rose mechanically due to income contraction, not optimization — prioritize liquidity; it doesn't move with pre-tax contributions either way";
-    } else if (isHighIncome && deductionEfficiency < 0.06) {
-      deAction = "this ratio only rises with itemized deductions and won't move from pre-tax contributions. Separately, at this income level: max 401k ($23,500 in 2025), HSA if eligible ($4,300 single), and Backdoor Roth IRA reduce your overall tax bill even though they don't appear here.";
-    } else if (isHighIncome && deductionEfficiency <= 0.10) {
-      deAction = "this ratio only rises with itemized deductions. Separately, pre-tax contributions (401k, HSA, Backdoor Roth) reduce taxable income dollar-for-dollar without changing this specific number.";
-    } else if (deductionEfficiency < 0.06) {
-      deAction = "this ratio only rises with itemized deductions. Separately, 401k / IRA contributions are a high-leverage way to reduce taxable income, even though they won't move this ratio.";
-    } else if (deductionEfficiency <= 0.10) {
-      deAction = "this ratio only rises with itemized deductions. Separately, pre-tax contributions reduce taxable income dollar-for-dollar without changing this number.";
-    } else if (incomeYoY != null && incomeYoY <= 0.05) {
-      deAction = "reflects the standard/itemized deduction; maintain current pre-tax contribution pace for overall tax efficiency (won't change this specific ratio)";
-    } else {
-      deAction = "reflects the standard/itemized deduction; continue scaling pre-tax contributions for overall tax efficiency as income grows (won't change this specific ratio)";
-    }
-    items.push({ text: `At ${dePct}% below-AGI deduction ratio vs ${atmPct}% after-tax retention — ${deAction}`, metric: "deduction" });
-  } else if (effectiveTaxRate != null && afterTaxMargin != null) {
-    const etrPct = (effectiveTaxRate * 100).toFixed(1);
-    const atmPct = (afterTaxMargin * 100).toFixed(1);
-    const marginAction = margin?.level === "high"
-      ? (isContracting
-        ? "high retention this year reflects reduced income rather than optimization — preserve liquidity until income recovers"
-        : "protect this margin by routing growth through tax-advantaged accounts")
-      : "withholding review + deduction audit to improve retention ratio";
-    items.push({ text: `${etrPct}% effective rate vs ${atmPct}% retention — ${marginAction}`, metric: "deduction" });
+    items.push({ text: `AGI − taxable income: ${dePct}% of total income${compText}`, metric: "deduction" });
+  } else if (isNum(totalIncome) && totalIncome < 0) {
+    items.push({ text: `AGI − taxable income (% of total income): n/a (total income is ${dollars(totalIncome)}, not positive)`, metric: "deduction" });
   }
 
   return items.length ? items : null;

@@ -57,32 +57,37 @@
 //     effectiveTaxRate >= 0 if taxableIncome > 0.                is <= 0.
 // A7  Formula conformance to CLAUDE.md §1.1, recomputed from     valid: always (expected values
 //     INPUT (never from engine output), rel. tol 1e-12.          come from the spec + input).
-// A8  Structural invariants: falseSignals sorted by severity,    valid: always.
-//     primarySignal === falseSignals[0] ?? null, healthScore an
-//     integer in [0,100] with matching label/color, signal labels
-//     from the known set, summary items {text, metric}.
+// A8  Structural invariants: the removed outputs (health score,  valid: always.
+//     named flags) are absent; observations are {key, text}
+//     sentences with a figure and nothing else; every tag equals
+//     the value and denominator recomputed from the input, has no
+//     band word and no colour level; summary items {text, metric}.
 // A9  Multi-year pipeline (mirror): incomeCagr/afterTaxCagr/     valid: always (single-year
 //     taxRateDelta finite-or-null; every narrative string clean. households exercise the
 //                                                               null paths).
-// A10 Low-income profile (isLowIncomeProfile in                  valid: whenever the pipeline
-//     calculateMetrics.js: every year taxable <= $23,850 and     reports lowIncomeProfile. Not
-//     tax <= 10% of taxable + $5). No sentence, tag or label on  applicable (and not counted)
-//     any surface may contain advice/judgement wording           otherwise.
-//     (LOW_INCOME_FORBIDDEN: 401(k), pre-tax, Roth, IRA, HSA,
-//     W-4, withholding, capital gains, itemizing, retroactive /
-//     optimization advice, "tax-efficient", "strong ...",
-//     "Strategy Confirmed"); no TRUE_OPTIMIZATION flag; no
-//     peak-risk text; no Priority Actions; and engine flag
-//     lowIncomeProfile must agree with the gate on every year.
+// A10 Wording, ALL cases: no sentence, tag or label on any       valid: always.
+//     surface may contain advice, take-home wording or causal /
+//     planning claims (FORBIDDEN_WORDING below); no
+//     TRUE_OPTIMIZATION flag; no Priority Actions; "100%" is
+//     printed for a wage share only when it is exactly 100%.
+// A11 Data-based display rules: no percentage change computed   valid: always (each check
+//     from a zero or negative base (income, total tax, income    applies only when its
+//     after total tax, year-over-year); a $0 total tax is        condition holds).
+//     stated as $0, not as a 0.0% rate, in sentences; an
+//     undefined effective tax rate is shown as n/a with a reason.
 
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { calculateMetrics, isLowIncomeProfile } from "../src/utils/calculateMetrics.js";
-import { YEAR_OPTIONS, runPipeline, collectNarrative, collectAllText } from "./app-mirror.js";
+import { calculateMetrics } from "../src/utils/calculateMetrics.js";
+import { YEAR_OPTIONS, runPipeline, collectNarrative, collectAllText, sharePct } from "./app-mirror.js";
 
-// Wording that must never reach a low-income-profile case (pre-tax contributions, 401(k), capital
-// gains, Roth, W-4, retroactive optimization, planning/optimization credit for a falling rate).
-export const LOW_INCOME_FORBIDDEN = /401\s*\(?k\)?|pre-tax|\bRoth\b|\bIRA\b|\bHSA\b|W-4|withholding|capital gains|tax-advantaged|itemizing|retroactive|optimization (decisions|review)|early optimization|improving efficiency|improvement in tax efficiency|Tax-efficient|Strong take-home|Strong deductions|Strong Take-Home|Strategy Confirmed|TRUE_OPTIMIZATION|favorable|well-managed|sheltered|will compound/i;
+// Wording that must never appear for ANY case:
+//   advice (pre-tax contributions, 401(k), HSA, Roth / Backdoor, IRA, W-4, withholding, itemizing, shifting
+//   income, retroactive review, "should", "consider", "what to do"), take-home wording for total income minus
+//   Line 24 (take-home, kept, keep, retain, retention, after all taxes), "gross income" for Line 9, causal or
+//   planning claims (optimization, tax-efficient, sheltered, favorable, driven by, due to, leakage, tax drag,
+//   Strategy Detected/Confirmed, financial phase), and the old description of AGI minus taxable income.
+export const FORBIDDEN_WORDING = /401\s*\(?k\)?|pre-tax|\bRoth\b|Backdoor|\bIRA\b|\bHSA\b|W-4|withholding|tax-advantaged|itemizing|\bshift(ing)? (toward|income|future)|retroactive|optimiz|(?<!not )take-home|\bkept\b|\bkeep\b|retain|retention|after all taxes|after federal income tax|(?<!adjusted )gross income|shelter|favorable|well-managed|tax drag|leakage|efficien|Strategy (Detected|Confirmed)|TRUE_OPTIMIZATION|financial phase|driven by|due to|because of|standard\/itemized deduction|\bshould\b|\bconsider\b|recommend|what to do|priority/i;
 
 export const DEFAULT_SEED = 20261018;
 export const DEFAULT_N = 5000;
@@ -301,7 +306,7 @@ export const EDGE_CASES = [
   { id: "E22-adjustments-exceed-income", years: [Y(Y4, false, { wages: 5000 }, [5000, -2000, 0, 0], { adjustments: 7000 })] },
   { id: "E23-only-social-security-field", years: [Y(Y4, false, { wages: 0, socialSecurity: 22000, additionalIncome: 24000 }, [46000, 46000, 30300, 3300])] },
   { id: "E24-single-year-NR-then-1040-same-income", years: [Y(Y3, true, { wages: 60000 }, [60000, 60000, 60000, 8500]), Y(Y4, false, { wages: 60000 }, [60000, 60000, 45400, 5200])] },
-  // Low-income profile shapes (the "Working Family" demo numbers, then variations)
+  // Low taxable income and $0-tax shapes (the "Working Family" demo numbers, then variations)
   { id: "E25-working-family-923-then-zero-tax", years: [
     Y(Y0, false, { wages: 28000, interest: 20, dividends: 0, capitalGains: 0, additionalIncome: 0 }, [28020, 28020, 9220, 923], { adjustments: 0, deductions: 18800 }),
     Y(Y1, false, { wages: 30000, interest: 25, dividends: 0, capitalGains: 0, additionalIncome: 0 }, [30025, 30025, 10625, 0], { adjustments: 0, deductions: 19400 }),
@@ -347,16 +352,12 @@ export const MALFORMED_CASES = [
 ];
 
 // ── Assertion machinery ─────────────────────────────────────────────────────
-const KNOWN_FLAGS = new Set(["FALSE_EFFICIENCY", "LOSS_DISTORTION", "INCOME_COLLAPSE", "DEDUCTION_ILLUSION", "TRUE_OPTIMIZATION", "ONE_TIME_EVENT"]);
-const SEVERITY_ORDER = ["CRITICAL", "HIGH", "MEDIUM", "POSITIVE"];
-const KNOWN_LABELS = new Set([
-  "Few income adjustments", "Some income adjustments", "Well-structured income",
-  "High tax burden", "Tax: moderate", "Tax-efficient",
-  "Strong deductions", "Average deductions", "Low deductions",
-  "Strong take-home", "Moderate take-home", "High tax drag",
-  "⚠ Loss-driven", "⚠ Income-driven", "⚠ Contraction", "⚠ Contraction-driven",
-  "$0 total tax", "Tax: 10% or less", // low-income profile (the only tag shown there)
-]);
+// Internal keys of the year-over-year observation sentences (never shown to the user).
+const KNOWN_OBSERVATIONS = new Set(["incomeDrop", "rateAndIncomeDown", "capitalLoss", "differenceShareUp", "capitalGainShare"]);
+// Qualitative band words that no tag or short label may contain.
+export const BAND_WORDS = /\b(strong|average|moderate|high|low|few|favorable|elevated|healthy|stable)\b/i;
+// Removed features, labels and flag names — must never appear on any surface for any case.
+export const REMOVED_TERMS = /(?<!financial )health|\b(Strong|Stable|Moderate|At Risk|Critical)\b|FALSE[ _]EFFICIENCY|DEDUCTION[ _]ILLUSION|LOSS[ _]DISTORTION|INCOME[ _]COLLAPSE|ONE[ _]TIME[ _]EVENT|TRUE[ _]OPTIMIZATION|Signal (Distorted|Mixed|Quality|Summary)|Income Alert|Event Detected|Primary flag|Strong deductions|Average deductions|Low deductions|tax burden|Tax: (moderate|under)|After-tax margin (above|under) |After-tax margin \d+–|income adjustments|Well-structured|deductions below AGI|Below-AGI|Low base|Volatile income|Deduction Ratio|Ded\. Ratio|After-Tax Margin|P&L|Financial Intelligence/i;
 const BAD_TEXT = /NaN|undefined|Infinity/;
 
 function walkNumbers(obj, pathStr, out) {
@@ -385,7 +386,7 @@ export function checkYear(d, m, tier) {
   const partsSum = clip(inc.wages) + clip(inc.capitalGains) + clip(inc.interest) + clip(inc.dividends) + clip(inc.additionalIncome);
 
   // A3 — shape and null rules
-  const requiredKeys = ["incomeBreakdown", "taxRate", "afterTaxIncome", "agiRatio", "taxableRatio", "effectiveTaxRate", "taxToIncome", "deductionEfficiency", "afterTaxMargin", "isLossDriven", "falseSignals", "primarySignal", "healthScore", "healthLabel", "healthColor", "insights"];
+  const requiredKeys = ["incomeBreakdown", "composition", "taxRate", "afterTaxIncome", "agiRatio", "taxableRatio", "effectiveTaxRate", "taxToIncome", "deductionEfficiency", "afterTaxMargin", "observations", "insights"];
   for (const k of requiredKeys) if (!(k in m)) F("A3-shape", `missing output key ${k}`);
   const nullIff = (name, value, denomIsZero) => {
     if (denomIsZero) { if (value !== null) F("A3-null", `${name} should be null (denominator 0) but is ${value}`); }
@@ -401,7 +402,6 @@ export function checkYear(d, m, tier) {
   if (typeof m.afterTaxIncome !== "number") F("A3-null", `afterTaxIncome should be a number (inputs non-null) but is ${m.afterTaxIncome}`);
   if (!Object.is(m.taxRate, m.taxToIncome)) F("A3-shape", `taxRate (${m.taxRate}) !== taxToIncome (${m.taxToIncome})`);
   for (const k of ["wagesPct", "capitalGainsPct", "interestPct", "dividendsPct", "otherPct"]) nullIff(`incomeBreakdown.${k}`, m.incomeBreakdown?.[k], partsSum === 0);
-  if (typeof m.isLossDriven !== "boolean") F("A3-shape", `isLossDriven not boolean: ${m.isLossDriven}`);
 
   // A4 — composition
   if (partsSum > 0) {
@@ -446,33 +446,36 @@ export function checkYear(d, m, tier) {
   }
 
   // A8 — structure
-  if (!Array.isArray(m.falseSignals)) F("A8-structure", "falseSignals not an array");
-  else {
-    let lastRank = -1;
-    for (const s of m.falseSignals) {
-      if (!KNOWN_FLAGS.has(s.flag)) F("A8-structure", `unknown flag ${s.flag}`);
-      const rank = SEVERITY_ORDER.indexOf(s.severity);
-      if (rank < 0) F("A8-structure", `unknown severity ${s.severity}`);
-      if (rank < lastRank) F("A8-structure", `falseSignals not sorted by severity at ${s.flag}`);
-      lastRank = Math.max(lastRank, rank);
-      if (typeof s.override !== "string" || !s.override) F("A8-structure", `flag ${s.flag} has no override text`);
-    }
-    const expPrimary = m.falseSignals[0] ?? null;
-    if (m.primarySignal !== expPrimary) F("A8-structure", "primarySignal !== falseSignals[0] ?? null");
+  // Removed outputs must be gone: no score, no named flags.
+  for (const k of ["healthScore", "healthLabel", "healthColor", "falseSignals", "primarySignal"]) if (k in m) F("A8-structure", `removed output "${k}" is still present`);
+  if (!Array.isArray(m.observations)) F("A8-structure", "observations not an array");
+  else for (const o of m.observations) {
+    if (!KNOWN_OBSERVATIONS.has(o.key)) F("A8-structure", `unknown observation key ${o.key}`);
+    if (typeof o.text !== "string" || !/\d/.test(o.text)) F("A8-structure", `observation ${o.key} has no sentence with a figure`);
+    if (Object.keys(o).some(k => k !== "key" && k !== "text")) F("A8-structure", `observation ${o.key} carries extra fields (${Object.keys(o).join(",")}) — no name, rank or severity allowed`);
   }
-  if (!Number.isInteger(m.healthScore) || m.healthScore < 0 || m.healthScore > 100) F("A8-structure", `healthScore ${m.healthScore} not an integer in [0,100]`);
-  const expLabel = m.healthScore >= 80 ? "Strong" : m.healthScore >= 60 ? "Stable" : m.healthScore >= 40 ? "Moderate" : m.healthScore >= 20 ? "At Risk" : "Critical";
-  if (m.healthLabel !== expLabel) F("A8-structure", `healthLabel ${m.healthLabel} inconsistent with score ${m.healthScore}`);
-  const expColor = m.healthScore >= 80 ? "positive" : m.healthScore >= 60 ? "neutral" : m.healthScore >= 40 ? "caution" : "danger";
-  if (m.healthColor !== expColor) F("A8-structure", `healthColor ${m.healthColor} inconsistent with score ${m.healthScore}`);
+  // Tags: each is exactly a value with its denominator, recomputed here from the INPUT.
   const sig = m.insights?.signals;
+  const p1 = (v) => (v * 100).toFixed(1);
+  const usd = (v) => (v < 0 ? "-$" : "$") + Math.round(Math.abs(v)).toLocaleString();
+  const adj = d.adjustments?.totalAdjustments;
+  const expTags = {
+    agi: typeof adj === "number" ? `Adjustments: ${usd(adj)}` : null,
+    tax: totalTax === 0 && totalIncome !== 0 ? "Total tax: $0"
+      : taxableIncome ? `Total tax ÷ taxable income: ${p1(totalTax / taxableIncome)}%`
+      : totalIncome > 0 ? `Total tax ÷ total income: ${p1(totalTax / totalIncome)}%` : null,
+    deduction: totalIncome > 0 ? `AGI − taxable income: ${p1((agi - taxableIncome) / totalIncome)}% of total income` : null,
+    margin: totalIncome > 0 ? `Income after total tax: ${p1((totalIncome - totalTax) / totalIncome)}% of total income` : null,
+  };
   if (!sig || typeof sig !== "object") F("A8-structure", "insights.signals missing");
   else for (const k of ["agi", "tax", "deduction", "margin"]) {
     if (!(k in sig)) { F("A8-structure", `signals.${k} missing`); continue; }
     const s = sig[k];
+    if ((s?.label ?? null) !== expTags[k]) F("A8-structure", `signals.${k} is "${s?.label ?? null}" but the value and denominator from the input give "${expTags[k]}"`);
     if (s === null) continue;
-    if (!KNOWN_LABELS.has(s.label)) F("A8-structure", `signals.${k} unknown label "${s.label}"`);
-    if (!["low", "mid", "high"].includes(s.level)) F("A8-structure", `signals.${k} bad level ${s.level}`);
+    if ("level" in s) F("A8-structure", `signals.${k} still carries a colour level`);
+    if (BAND_WORDS.test(s.label)) F("A8-structure", `signals.${k} contains a band word: "${s.label}"`);
+    if (k !== "agi" && s.label !== "Total tax: $0" && !/(÷ (taxable|total) income|of total income)/.test(s.label)) F("A8-structure", `signals.${k} does not name its denominator: "${s.label}"`);
   }
   const sum = m.insights?.summary;
   if (sum !== null && !Array.isArray(sum)) F("A8-structure", "insights.summary must be null or array");
@@ -495,26 +498,59 @@ export function checkPipeline(p) {
   for (const b of bad) F("A9-pipeline", b);
   for (const n of collectNarrative(p)) if (typeof n.text !== "string" || !n.text.trim()) F("A9-pipeline", `empty narrative at ${n.surface}`);
 
-  // A10 — low-income profile wording
-  const gate = isLowIncomeProfile(p.results.map(r => r.summary));
-  if (p.lowIncomeProfile !== gate) F("A10-low-income", `pipeline lowIncomeProfile ${p.lowIncomeProfile} ≠ gate ${gate}`);
-  for (const m of p.metrics) if (m.lowIncomeProfile !== gate) F("A10-low-income", `engine lowIncomeProfile ${m.lowIncomeProfile} ≠ gate ${gate}`);
-  if (gate) {
-    for (const n of collectAllText(p)) {
-      if (typeof n.text !== "string" || !n.text.trim()) { F("A10-low-income", `empty text at ${n.surface}`); continue; }
-      const hit = n.text.match(LOW_INCOME_FORBIDDEN);
-      if (hit) F("A10-low-income", `${n.year ?? "all"} ${n.surface}: "${hit[0]}" in "${n.text.slice(0, 100)}"`);
-      if (BAD_TEXT.test(n.text)) F("A10-low-income", `bad token at ${n.surface}: "${n.text.slice(0, 80)}"`);
-    }
-    for (const m of p.metrics) {
-      if ((m.falseSignals ?? []).some(s => s.flag === "TRUE_OPTIMIZATION")) F("A10-low-income", "TRUE_OPTIMIZATION raised");
-      const sg = m.insights?.signals ?? {};
-      if (sg.agi || sg.deduction || sg.margin) F("A10-low-income", `judgement tag shown: ${[sg.agi, sg.deduction, sg.margin].filter(Boolean).map(s => s.label).join(", ")}`);
-    }
-    if (p.peakRiskYear != null) F("A10-low-income", "peak-risk year reported");
-    if (p.strategyTab?.actions?.length) F("A10-low-income", "Priority Actions listed");
-    if (p.strategyTab?.tags?.length) F("A10-low-income", "print tags listed");
+  // A10 — wording, ALL cases: no advice, no take-home wording, no causal or planning claims
+  for (const n of collectAllText(p)) {
+    if (typeof n.text !== "string" || !n.text.trim()) { F("A10-wording", `empty text at ${n.surface}`); continue; }
+    const hit = n.text.match(FORBIDDEN_WORDING);
+    const gone = n.text.match(REMOVED_TERMS);
+    if (gone) F("A10-wording", `removed term "${gone[0]}" at ${n.year ?? "all"} ${n.surface}: "${n.text.slice(0, 100)}"`);
+    if (hit) F("A10-wording", `${n.year ?? "all"} ${n.surface}: "${hit[0]}" in "${n.text.slice(0, 100)}"`);
+    if (BAD_TEXT.test(n.text)) F("A10-wording", `bad token at ${n.surface}: "${n.text.slice(0, 80)}"`);
   }
+  p.metrics.forEach((m, i) => {
+    // Composition shares: "100%" / "100.0%" may only be printed for a share that is exactly 100%
+    for (const [k, v] of Object.entries(m.incomeBreakdown ?? {})) {
+      if (v == null || v >= 1) continue;
+      for (const digits of [0, 1]) if (/^100(\.0)?%$/.test(sharePct(v, digits))) F("A10-wording", `${p.results[i].year}: ${k} = ${v} would print as ${sharePct(v, digits)}`);
+    }
+    const yr = p.results[i].year;
+    const wageLine = (p.whyBullets[yr] ?? []).find(b => b.startsWith("W-2 wages are "));
+    if (wageLine && /are 100(\.0)?% of/.test(wageLine) && m.incomeBreakdown?.wagesPct !== 1) F("A10-wording", `${yr}: "${wageLine}" although the wage share is ${m.incomeBreakdown?.wagesPct}`);
+  });
+  for (const m of p.metrics) {
+    if ("lowIncomeProfile" in m) F("A10-wording", "engine still reports lowIncomeProfile (the gate was removed)");
+  }
+  if (p.strategyTab?.actions?.length) F("A10-wording", "Priority Actions listed");
+
+  // A11 — no percentage change from a zero or negative base; $0 total tax stated once
+  if (p.results.length > 1) {
+    const f0 = p.results[0].summary;
+    const PCT_CHANGE = /\b(up|down) \d+(\.\d+)?%|— -?\d+% total change/;
+    for (const t of p.trendInsights) {
+      if (t.type === "income_growth" && !(f0.totalIncome > 0) && PCT_CHANGE.test(t.text)) F("A11-base", `income % change from a non-positive base: "${t.text.slice(0, 100)}"`);
+      if (t.type === "tax_efficiency" && !(f0.totalTax > 0) && PCT_CHANGE.test(t.text)) F("A11-base", `tax % change from a zero/negative base: "${t.text.slice(0, 100)}"`);
+      if (t.type === "after_tax" && !(f0.totalIncome - f0.totalTax > 0) && PCT_CHANGE.test(t.text)) F("A11-base", `after-total-tax % change from a non-positive base: "${t.text.slice(0, 100)}"`);
+    }
+    for (const b of p.strategyTab?.incomeBullets ?? []) if (!(f0.totalIncome > 0) && PCT_CHANGE.test(b)) F("A11-base", `print income % change from a non-positive base: "${b.slice(0, 100)}"`);
+    for (const b of p.strategyTab?.taxBullets ?? []) if (b.startsWith("Total tax:") && !(f0.totalTax > 0) && PCT_CHANGE.test(b)) F("A11-base", `print tax % change from a zero/negative base: "${b.slice(0, 100)}"`);
+    p.results.forEach((r, i) => {
+      if (i === 0) return;
+      const prior = p.results[i - 1].summary.totalIncome;
+      for (const b of p.whyBullets[r.year] ?? []) if (b.startsWith("total income") && !(prior > 0) && PCT_CHANGE.test(b)) F("A11-base", `${r.year}: year-over-year % from a non-positive prior year: "${b.slice(0, 100)}"`);
+    });
+  }
+  p.results.forEach((r, i) => {
+    const m = p.metrics[i];
+    const texts = [...(m.insights?.summary ?? []).map(s => s.text), ...(p.verticalInsights?.[r.year] ?? []), p.yearInsights[i]?.taxSegment ?? ""];
+    if (r.summary.totalTax === 0) {
+      for (const t of texts) if (/(^|[^0-9])0\.0%/.test(t) && /tax/i.test(t) && !/AGI − taxable income/.test(t)) F("A11-base", `${r.year}: 0.0% rate quoted in a sentence although total tax is $0: "${t.slice(0, 100)}"`);
+    }
+    // Undefined ratios are reported as n/a with a reason, never as a number
+    if (m.effectiveTaxRate == null && r.summary.totalTax !== 0) {
+      const v = (p.verticalInsights?.[r.year] ?? []).find(t => t.startsWith("Effective tax rate"));
+      if (!v || !/n\/a — taxable income is \$0/.test(v)) F("A11-base", `${r.year}: undefined effective tax rate not shown as n/a with its reason`);
+    }
+  });
   return fails;
 }
 
@@ -559,7 +595,7 @@ function main() {
 
   const population = generatePopulation(opts.seed, opts.n);
   const counts = { generated: 0, passed: 0, failed: 0, skippedAssertions: {}, invariantRejected: 0 };
-  const coverage = { byFormMix: {}, byYears: {}, byProfile: {}, byFeature: {}, lowIncomeProfile: 0, lowIncomeWithZeroTaxYear: 0 };
+  const coverage = { byFormMix: {}, byYears: {}, byProfile: {}, byFeature: {} };
   const bump = (o, k) => { o[k] = (o[k] ?? 0) + 1; };
   const validFailures = [];
 
@@ -571,7 +607,6 @@ function main() {
     bump(coverage.byFormMix, mix); bump(coverage.byYears, h.years.length); bump(coverage.byProfile, h.profile);
     for (const f of h.features) bump(coverage.byFeature, f);
     const res = runHousehold(h);
-    if (res.pipeline?.lowIncomeProfile) { coverage.lowIncomeProfile++; if (res.pipeline.results.some(r => r.summary.totalTax === 0 && r.summary.taxableIncome > 0)) coverage.lowIncomeWithZeroTaxYear++; }
     const fails = [];
     if (res.exception) fails.push({ year: null, assertion: "A1-exception", message: String(res.exception?.stack ?? res.exception) });
     for (const yr of res.yearResults) {
@@ -643,7 +678,6 @@ function main() {
   console.log("by # of years: " + JSON.stringify(Object.fromEntries(Object.entries(coverage.byYears).sort())));
   console.log("by profile:    " + JSON.stringify(coverage.byProfile));
   console.log("by feature:    " + JSON.stringify(coverage.byFeature));
-  console.log(`A10 low-income profile: ${coverage.lowIncomeProfile} households checked (${coverage.lowIncomeWithZeroTaxYear} with a $0-tax year on positive taxable income)`);
   console.log(`\nDone in ${Date.now() - t0} ms. Exit code ${counts.failed ? 1 : 0}.`);
   process.exit(counts.failed ? 1 : 0);
 }

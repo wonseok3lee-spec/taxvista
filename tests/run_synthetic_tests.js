@@ -38,14 +38,20 @@ function check(label, actual, expected, tolerance = 0.001) {
   return pass;
 }
 
-function checkSignal(label, signal, expectedLabel, expectedLevel) {
-  const labelOk = signal?.label === expectedLabel;
-  const levelOk = signal?.level === expectedLevel;
-  const pass = labelOk && levelOk;
-  console.log(`  ${pass ? "✓" : "✗"} ${label}: "${signal?.label}" [${signal?.level}] ${pass ? "" : `(expected "${expectedLabel}" [${expectedLevel}])`}`);
+// A tag is a value with its denominator, e.g. "Total tax ÷ taxable income: 15.1%" — no band word, no level.
+function checkSignal(label, signal, expectedLabel) {
+  const pass = (signal?.label ?? null) === expectedLabel && !(signal && "level" in signal);
+  console.log(`  ${pass ? "✓" : "✗"} ${label}: "${signal?.label ?? null}" ${pass ? "" : `(expected "${expectedLabel}")`}`);
   if (pass) totalPass++; else totalFail++;
   return pass;
 }
+// Expected tag text, computed from the scenario's own latest-year figures.
+const lastY = (ctx) => ctx.years[ctx.years.length - 1];
+const p1 = (v) => (v * 100).toFixed(1);
+const expTax = (y) => `Total tax ÷ taxable income: ${p1(y.tax / y.taxable)}%`;
+const expDed = (y) => `AGI − taxable income: ${p1((y.agi - y.taxable) / y.income)}% of total income`;
+const expMargin = (y) => `Income after total tax: ${p1((y.income - y.tax) / y.income)}% of total income`;
+const expAdj = (y) => `Adjustments: $${Math.round(y.income - y.agi).toLocaleString()}`;
 
 function checkContains(label, text, substring) {
   const pass = text != null && text.toLowerCase().includes(substring.toLowerCase());
@@ -58,12 +64,12 @@ function checkContains(label, text, substring) {
 
 function classifyPhase(cagr, lowBase, taxRateDelta, latestDE) {
   if (cagr == null) return null;
-  if (lowBase && cagr > 0.12) return "Early Income Expansion";
-  if (cagr > 0.12) return "Accelerated Growth";
-  if (cagr > 0.04) return "Steady Accumulation";
-  if (cagr >= 0.02) return "Stable Growth";
-  if (cagr >= 0)   return "Income Plateau";
-  return "Income Contraction";
+  if (lowBase && cagr > 0.12) return "Rising income (first year under $10,000)";
+  if (cagr > 0.12) return "Rapidly rising income";
+  if (cagr > 0.04) return "Rising income";
+  if (cagr >= 0.02) return "Slowly rising income";
+  if (cagr >= 0)   return "Steady income";
+  return "Declining income";
 }
 
 // ─── Run one scenario ──────────────────────────────────────────────────────
@@ -89,6 +95,7 @@ function runScenario(scenario) {
       interest:         y.interest ?? 0,
       additionalIncome: y.scheduleC ?? 0,  // Schedule C flows through additionalIncome
     },
+    adjustments: { totalAdjustments: y.income - y.agi },
     summary: {
       totalIncome:          y.income,
       adjustedGrossIncome:  y.agi,
@@ -195,7 +202,7 @@ function validateS1(ctx) {
   check("Low-base triggered", lowBase, true);
 
   // Phase
-  check("Phase", phase, "Early Income Expansion");
+  check("Phase", phase, "Rising income (first year under $10,000)");
 
   // 2025 ETR = 11000 / 73000
   check("2025 ETR (tax/taxable)", mLast.effectiveTaxRate, 11000 / 73000, 0.002);
@@ -211,9 +218,9 @@ function validateS1(ctx) {
 
   // Signal checks
   // ETR = 11000/73000 = 15.07% → exceeds 15% threshold → "Tax: moderate"
-  checkSignal("tax signal", latestSignals.tax, "Tax: moderate", "mid");
-  checkSignal("deduction signal", latestSignals.deduction, "Low deductions", "low");
-  checkSignal("margin signal", latestSignals.margin, "Strong take-home", "high");
+  checkSignal("tax signal", latestSignals.tax, expTax(lastY(ctx)));
+  checkSignal("deduction signal", latestSignals.deduction, expDed(lastY(ctx)));
+  checkSignal("margin signal", latestSignals.margin, expMargin(lastY(ctx)));
 
   // Insight text must contain comparison (not generic)
   if (latestSummary?.length > 0) {
@@ -228,8 +235,8 @@ function validateS2(ctx) {
   // CAGR ~3.4%
   check("Income CAGR ~3.4%", incomeCagr, Math.pow(80000 / 70000, 1 / 4) - 1, 0.005);
 
-  // Phase: CAGR 3.4% is in 2-4% band → "Stable Growth"
-  check("Phase", phase, "Stable Growth");
+  // Phase: CAGR 3.4% is in 2-4% band → "Slowly rising income"
+  check("Phase", phase, "Slowly rising income");
 
   // 2025 ETR = 9000/60100
   check("2025 ETR", mLast.effectiveTaxRate, 9000 / 60100, 0.002);
@@ -238,7 +245,7 @@ function validateS2(ctx) {
   check("2025 deduction efficiency", mLast.deductionEfficiency, (75000 - 60100) / 80000, 0.002);
 
   // Signals
-  checkSignal("margin signal", latestSignals.margin, "Strong take-home", "high");
+  checkSignal("margin signal", latestSignals.margin, expMargin(lastY(ctx)));
 }
 
 function validateS3(ctx) {
@@ -251,9 +258,9 @@ function validateS3(ctx) {
   check("2025 deduction efficiency", mLast.deductionEfficiency, (198000 - 195000) / 200000, 0.002);
 
   // Signals: "High tax burden" (ETR > 25%)
-  checkSignal("tax signal", latestSignals.tax, "High tax burden", "low");
-  checkSignal("deduction signal", latestSignals.deduction, "Low deductions", "low");
-  checkSignal("agi signal", latestSignals.agi, "Few income adjustments", "low");
+  checkSignal("tax signal", latestSignals.tax, expTax(lastY(ctx)));
+  checkSignal("deduction signal", latestSignals.deduction, expDed(lastY(ctx)));
+  checkSignal("agi signal", latestSignals.agi, expAdj(lastY(ctx)));
 }
 
 function validateS4(ctx) {
@@ -267,9 +274,9 @@ function validateS4(ctx) {
   // 2025 ETR = 11500/90000 = 12.8%
   check("2025 ETR", mLast.effectiveTaxRate, 11500 / 90000, 0.002);
 
-  // ETR 12.8% is < 15% → "Tax-efficient"
-  checkSignal("tax signal", latestSignals.tax, "Tax-efficient", "high");
-  checkSignal("margin signal", latestSignals.margin, "Strong take-home", "high");
+  // ETR 12.8% is < 15% → "Tax: under 15%"
+  checkSignal("tax signal", latestSignals.tax, expTax(lastY(ctx)));
+  checkSignal("margin signal", latestSignals.margin, expMargin(lastY(ctx)));
 }
 
 function validateS5(ctx) {
@@ -280,13 +287,13 @@ function validateS5(ctx) {
   check("Income CAGR", incomeCagr, expectedCagr, 0.005);
 
   // Phase
-  check("Phase", phase, "Income Contraction");
+  check("Phase", phase, "Declining income");
 
   // 2025 ETR = 4500/33000
   check("2025 ETR", mLast.effectiveTaxRate, 4500 / 33000, 0.002);
 
   // Signals
-  checkSignal("tax signal", latestSignals.tax, "Tax-efficient", "high");
+  checkSignal("tax signal", latestSignals.tax, expTax(lastY(ctx)));
 }
 
 function validateS6(ctx) {
@@ -298,9 +305,9 @@ function validateS6(ctx) {
   // 2025 after-tax margin = (65000-2700)/65000
   check("2025 after-tax margin", mLast.afterTaxMargin, (65000 - 2700) / 65000, 0.002);
 
-  // Tax-efficient (ETR ~7.3%)
-  checkSignal("tax signal", mLast.insights.signals.tax, "Tax-efficient", "high");
-  checkSignal("margin signal", mLast.insights.signals.margin, "Strong take-home", "high");
+  // Tax: under 15% (ETR ~7.3%)
+  checkSignal("tax signal", mLast.insights.signals.tax, expTax(lastY(ctx)));
+  checkSignal("margin signal", mLast.insights.signals.margin, expMargin(lastY(ctx)));
 }
 
 function validateS7(ctx) {
@@ -314,10 +321,10 @@ function validateS7(ctx) {
 
   // AGI ratio = 94000/110000 = 85.5% → "Some income adjustments" (< 0.9)
   check("2025 AGI ratio", mLast.agiRatio, 94000 / 110000, 0.002);
-  checkSignal("agi signal", mLast.insights.signals.agi, "Some income adjustments", "mid");
+  checkSignal("agi signal", mLast.insights.signals.agi, expAdj(lastY(ctx)));
 
   // Deduction > 10% → "Average deductions"
-  checkSignal("deduction signal", mLast.insights.signals.deduction, "Average deductions", "mid");
+  checkSignal("deduction signal", mLast.insights.signals.deduction, expDed(lastY(ctx)));
 }
 
 function validateS8(ctx) {
@@ -332,7 +339,7 @@ function validateS8(ctx) {
   // Interest is significant portion
   check("2025 interest%", mLast.incomeBreakdown.interestPct, 8000 / 58000, 0.005);
 
-  checkSignal("tax signal", mLast.insights.signals.tax, "Tax-efficient", "high");
+  checkSignal("tax signal", mLast.insights.signals.tax, expTax(lastY(ctx)));
 }
 
 // ─── Cross-scenario insight uniqueness check ────────────────────────────────

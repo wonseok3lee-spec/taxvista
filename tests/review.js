@@ -20,13 +20,14 @@
 //     "w2-employee" (single, all income ordinary) and "working-family" (Head of Household, Child
 //     Tax Credit applied on Line 19 from 2022). For those, rule C8 requires Line 24 to equal the
 //     Tax Table amount minus the Line 19 credit EXACTLY, and C9 requires the deduction to equal the
-//     year's standard deduction for the filing status. A C8/C9/N14 hit on a demo makes the exit code 1.
-//   • N14 scans every sentence of a low-income-profile case (isLowIncomeProfile) for advice wording.
+//     year's standard deduction for the filing status. A C8/C9/N14/N15 hit on a demo makes the exit code 1.
+//   • N14 scans every sentence of EVERY case for advice, take-home and causal wording (FORBIDDEN_WORDING in fuzz.js);
+//     N15 checks that no percentage change is printed from a zero or negative base.
 
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { DEFAULT_SEED, DEFAULT_N, generatePopulation, toCollected, EDGE_CASES, runHousehold, LOW_INCOME_FORBIDDEN } from "./fuzz.js";
-import { loadDemoCases, collectYears, runPipeline, collectNarrative, collectAllText, runValidation, YEAR_OPTIONS, MOST_RECENT_TAX_YEAR, HIGH_INCOME_THRESHOLD } from "./app-mirror.js";
+import { DEFAULT_SEED, DEFAULT_N, generatePopulation, toCollected, EDGE_CASES, runHousehold, FORBIDDEN_WORDING, REMOVED_TERMS, BAND_WORDS } from "./fuzz.js";
+import { loadDemoCases, collectYears, runPipeline, collectNarrative, collectAllText, runValidation, YEAR_OPTIONS, MOST_RECENT_TAX_YEAR } from "./app-mirror.js";
 import { referenceYear, taxBand, PARAMS, PARAMS_HOH, CHILD_TAX_CREDIT, SOURCES, hasParams, standardDeduction, preferentialTax, seTax, ficaTax, taxTableTax, taxTableRow, childTaxCredit } from "./reference-tax.js";
 
 // Demos whose Line 24 is documented (in the DEMO_CASES comment blocks) as an exact IRS Tax Table result.
@@ -280,8 +281,8 @@ function reviewNarrative(c, p) {
       const t = it.text;
       const etrM = t.match(/^Effective tax rate: ([\d.]+)%/);
       if (etrM && m.effectiveTaxRate != null && etrM[1] !== (m.effectiveTaxRate * 100).toFixed(1)) F("N1-text-number-mismatch", `${results[i].year}: text says ETR ${etrM[1]}% but metric is ${fmtP(m.effectiveTaxRate)}`, "insights.summary");
-      const retM = t.match(/retaining ([\d.]+)% of total income/);
-      if (retM && m.afterTaxMargin != null && retM[1] !== (m.afterTaxMargin * 100).toFixed(1)) F("N1-text-number-mismatch", `${results[i].year}: text says retaining ${retM[1]}% but margin is ${fmtP(m.afterTaxMargin)}`, "insights.summary");
+      const retM = t.match(/income after total tax is ([\d.]+)% of total income/);
+      if (retM && m.afterTaxMargin != null && retM[1] !== (m.afterTaxMargin * 100).toFixed(1)) F("N1-text-number-mismatch", `${results[i].year}: text says income after total tax is ${retM[1]}% but margin is ${fmtP(m.afterTaxMargin)}`, "insights.summary");
       const deM = t.match(/Below-AGI deduction ratio: ([\d.]+)%/);
       if (deM && m.deductionEfficiency != null && deM[1] !== (m.deductionEfficiency * 100).toFixed(1)) F("N1-text-number-mismatch", `${results[i].year}: text says DE ${deM[1]}% but metric is ${fmtP(m.deductionEfficiency)}`, "insights.summary");
       // N2 — direction words vs actual prior-year delta
@@ -291,20 +292,19 @@ function reviewNarrative(c, p) {
         if ((dirM[1] === "up") !== (delta > 0)) F("N2-direction-contradiction", `${results[i].year}: text says "${dirM[1]}" but ETR delta is ${(delta * 100).toFixed(2)}pp`, "insights.summary");
       }
     }
-    // N3 — contradictory signal tags (CLAUDE.md §5)
-    const sg = m.insights?.signals ?? {};
-    if (sg.tax?.label === "High tax burden" && sg.deduction?.label === "Strong deductions") F("N3-contradictory-tags", `${results[i].year}: "High tax burden" and "Strong deductions" in the same year`, "signals");
-    if (sg.tax?.label === "Tax-efficient" && sg.margin?.label === "High tax drag") F("N3-contradictory-tags", `${results[i].year}: "Tax-efficient" with "High tax drag"`, "signals");
-    // N3b — document says Tax-efficient < 10% (CLAUDE.md §4) but the engine uses < 15%
-    if (sg.tax?.label === "Tax-efficient" && m.effectiveTaxRate != null && m.effectiveTaxRate >= 0.10) F("N3b-doc-threshold-mismatch", `${results[i].year}: ETR ${fmtP(m.effectiveTaxRate)} tagged "Tax-efficient" (CLAUDE.md §4 says < 10%; code uses < 15%)`, "signals");
-    if (sg.tax?.label === "Tax: moderate" && m.effectiveTaxRate != null && m.effectiveTaxRate >= 0.20) F("N3b-doc-threshold-mismatch", `${results[i].year}: ETR ${fmtP(m.effectiveTaxRate)} tagged "Tax: moderate" (CLAUDE.md §4 band is 10–20%; code uses 15–25%)`, "signals");
-    // P6 — false-signal sanity
-    const prior = i > 0 ? results[i - 1] : null;
-    for (const fs of m.falseSignals ?? []) {
-      if (fs.flag === "INCOME_COLLAPSE" && prior && results[i].summary.totalIncome >= prior.summary.totalIncome) F("P6-signal-sign", `${results[i].year}: INCOME_COLLAPSE raised although income went ${fmtD(prior.summary.totalIncome)} → ${fmtD(results[i].summary.totalIncome)} (prior income ${prior.summary.totalIncome < 0 ? "negative" : "not greater"})`, "falseSignals");
-      if (fs.flag === "FALSE_EFFICIENCY" && prior && results[i].summary.totalIncome >= prior.summary.totalIncome) F("P6-signal-sign", `${results[i].year}: FALSE_EFFICIENCY raised although income did not fall`, "falseSignals");
-      if (fs.flag === "ONE_TIME_EVENT" && (results[i].income.capitalGains ?? 0) <= 0) F("P6-signal-sign", `${results[i].year}: ONE_TIME_EVENT without a positive capital gain`, "falseSignals");
+    // N3 — tag rule: every tag is a value with its denominator; no band word, no colour level
+    for (const [k, t] of Object.entries(m.insights?.signals ?? {})) {
+      if (!t) continue;
+      if (BAND_WORDS.test(t.label) || "level" in t) F("N3-tag-rule", `${results[i].year}: tag ${k} "${t.label}" has a band word or a level`, "signals");
+      if (k !== "agi" && t.label !== "Total tax: $0" && !/(÷ (taxable|total) income|of total income)/.test(t.label)) F("N3-tag-rule", `${results[i].year}: tag ${k} "${t.label}" does not name its denominator`, "signals");
     }
+    // P6 — observation sanity: an income-drop sentence only when income actually fell from a positive prior year
+    const prior = i > 0 ? results[i - 1] : null;
+    for (const o of m.observations ?? []) {
+      if ((o.key === "incomeDrop" || o.key === "rateAndIncomeDown") && !(prior && prior.summary.totalIncome > 0 && results[i].summary.totalIncome < prior.summary.totalIncome)) F("P6-observation-sign", `${results[i].year}: "${o.text.slice(0, 80)}" although income did not fall from a positive prior year`, "observations");
+      if (o.key === "capitalGainShare" && (results[i].income.capitalGains ?? 0) <= 0) F("P6-observation-sign", `${results[i].year}: capital-gain sentence without a positive capital gain`, "observations");
+    }
+    for (const k of ["healthScore", "healthLabel", "healthColor", "falseSignals", "primarySignal"]) if (k in m) F("N14-forbidden-wording", `removed output "${k}" is present`, "metrics");
     // P4 — ratio ranges
     if (m.deductionEfficiency != null && (m.deductionEfficiency < 0 || m.deductionEfficiency > 1)) F("P4-ratio-range", `${results[i].year}: deductionEfficiency ${fmtP(m.deductionEfficiency)} outside [0,1]`, "metrics");
     if (m.taxableRatio != null && m.taxableRatio > 1) F("P4-ratio-range", `${results[i].year}: taxableRatio ${fmtP(m.taxableRatio)} > 100%`, "metrics");
@@ -312,9 +312,7 @@ function reviewNarrative(c, p) {
     if (m.afterTaxIncome != null && m.afterTaxIncome > results[i].summary.totalIncome) F("P1-takehome-gt-gross", `${results[i].year}: take-home ${fmtD(m.afterTaxIncome)} > gross ${fmtD(results[i].summary.totalIncome)}`, "metrics");
     if (m.afterTaxIncome != null && m.afterTaxIncome < 0) F("P1b-takehome-negative", `${results[i].year}: take-home ${fmtD(m.afterTaxIncome)} is negative (tax ${fmtD(results[i].summary.totalTax)} on income ${fmtD(results[i].summary.totalIncome)})`, "metrics");
     if (results[i].summary.totalIncome < 0 && (m.agiRatio != null || m.taxToIncome != null)) F("P5-negative-income-ratios", `${results[i].year}: ratios computed on negative total income (agiRatio ${fmtP(m.agiRatio)}, Tax/Income ${fmtP(m.taxToIncome)}, DE ${fmtP(m.deductionEfficiency)}, margin ${fmtP(m.afterTaxMargin)})`, "metrics");
-    if (results[i].summary.totalIncome === 0 && results[i].summary.totalTax > 0) F("P5b-zero-income-with-tax", `${results[i].year}: tax ${fmtD(results[i].summary.totalTax)} on zero income → ETR/Tax-Income null, take-home negative, signals all null, health ${m.healthScore} "${m.healthLabel}"`, "metrics");
-    // Health label vs burden
-    if ((m.healthLabel === "Strong" || m.healthLabel === "Stable") && m.effectiveTaxRate != null && m.effectiveTaxRate > 0.25) F("P7-health-vs-burden", `${results[i].year}: health "${m.healthLabel}" (${m.healthScore}) with ETR ${fmtP(m.effectiveTaxRate)}`, "health");
+    if (results[i].summary.totalIncome === 0 && results[i].summary.totalTax > 0) F("P5b-zero-income-with-tax", `${results[i].year}: tax ${fmtD(results[i].summary.totalTax)} on zero income → ETR/Tax-Income null, take-home negative`, "metrics");
   });
 
   // Trend-level rules
@@ -327,7 +325,7 @@ function reviewNarrative(c, p) {
       if (incomeGrowth != null && incomeGrowth < 0 && (/income grew -?\d/.test(t) || /entered higher marginal brackets/.test(t))) F("N4-growing-when-declining", `trend text says "income grew" / "entered higher marginal brackets" but income change is ${fmtP(incomeGrowth)}: "${t.slice(0, 100)}"`, "trendInsights");
     }
     // N13 — "leakage will compound" printed for a trivial absorption share (< 5% of income growth)
-    for (const t of p.strategyTab?.dragBullets ?? []) {
+    for (const t of p.strategyTab?.changeBullets ?? []) {
       const mAbs = t.match(/Taxes absorbed .*? of income growth \((-?\d+)%\)\. Without optimization/);
       if (mAbs && Number(mAbs[1]) < 5) F("N13-tiny-absorption-overclaim", `"leakage will compound" printed for ${mAbs[1]}% absorption: "${t.slice(0, 110)}"`, "strategy.dragBullets");
     }
@@ -335,25 +333,29 @@ function reviewNarrative(c, p) {
       const ph = p.strategyPhase.phase;
       if (ph === "Income Contraction" && last.summary.totalIncome > first.summary.totalIncome) F("P8-phase-contradiction", `phase "${ph}" although income rose ${fmtD(first.summary.totalIncome)} → ${fmtD(last.summary.totalIncome)} (incomeCagr ${p.incomeCagr}, afterTaxCagr ${p.afterTaxCagr})`, "strategyPhase");
       if ((ph === "Accelerated Growth" || ph === "Steady Accumulation") && last.summary.totalIncome < first.summary.totalIncome) F("P8-phase-contradiction", `phase "${ph}" although income fell ${fmtD(first.summary.totalIncome)} → ${fmtD(last.summary.totalIncome)}`, "strategyPhase");
-      if (p.lowBase) for (const t of [...p.strategyPhase.characteristics, p.strategyPhase.note, p.strategyPhase.implication]) if (/\d+(\.\d+)?% annualized/.test(t)) F("N5-lowbase-percent-leak", `growth % shown in strategy text despite low-base suppression: "${t.slice(0, 90)}"`, "strategyPhase");
+      if (p.lowBase) for (const t of [...p.strategyPhase.characteristics, p.strategyPhase.note]) if (/\d+(\.\d+)?% annualized/.test(t)) F("N5-lowbase-percent-leak", `growth % shown in strategy text despite low-base suppression: "${t.slice(0, 90)}"`, "strategyPhase");
     }
-    for (const t of p.strategyTab?.dragBullets ?? []) if (/\$-|\(-\d|-\d+%/.test(t)) F("N6-negative-absorption", `drag bullet with negative absorbed amount: "${t.slice(0, 120)}"`, "strategy.dragBullets");
+    for (const t of p.strategyTab?.changeBullets ?? []) if (/\$-|\(-\d|-\d+%/.test(t)) F("N6-negative-absorption", `drag bullet with negative absorbed amount: "${t.slice(0, 120)}"`, "strategy.dragBullets");
     // (N7 retired: a "—" for a non-positive prior year, and a real % for a positive→loss step, is now the intended behaviour.)
   }
-  // N14 — low-income profile: no advice / judgement wording on ANY surface (incl. Vertical insights, tags)
-  if (p.lowIncomeProfile) {
-    for (const n of collectAllText(p)) {
-      const hit = n.text.match(LOW_INCOME_FORBIDDEN);
-      if (hit) F("N14-low-income-advice", `${n.year ?? "all"} ${n.surface}: "${hit[0]}" in "${n.text.slice(0, 110)}"`, n.surface);
-    }
-    for (const m of metrics) if ((m.falseSignals ?? []).some(fs => fs.flag === "TRUE_OPTIMIZATION")) F("N14-low-income-advice", "TRUE_OPTIMIZATION raised for a low-income profile", "falseSignals");
-    if (p.peakRiskYear != null) F("N14-low-income-advice", "peak-risk year text shown for a low-income profile", "peakRisk");
-    if (p.strategyTab?.actions?.length) F("N14-low-income-advice", "Priority Actions listed for a low-income profile", "strategy.action");
+  // N14 — ALL cases: no advice, take-home or causal/planning wording on any surface
+  for (const n of collectAllText(p)) {
+    const hit = n.text.match(FORBIDDEN_WORDING);
+    const gone = n.text.match(REMOVED_TERMS);
+    if (gone) F("N14-forbidden-wording", `removed term "${gone[0]}" at ${n.year ?? "all"} ${n.surface}: "${n.text.slice(0, 110)}"`, n.surface);
+    if (hit) F("N14-forbidden-wording", `${n.year ?? "all"} ${n.surface}: "${hit[0]}" in "${n.text.slice(0, 110)}"`, n.surface);
+    if (/NaN|Infinity|undefined/.test(n.text)) F("N14-forbidden-wording", `bad token in "${n.text.slice(0, 80)}"`, n.surface);
   }
-  // N15 — a year with $0 total tax must not print a tax-change percentage (nothing meaningful from/to a $0 base)
-  if (results.some(r => r.summary.totalTax === 0)) {
-    for (const t of p.overriddenInsights.map(x => x.text)) if (/(taxes grew|total tax (fell|rose)) -?\d+%/.test(t) && (first.summary.totalTax === 0)) F("N15-tax-pct-from-zero-base", `tax % change printed from a $0 base: "${t.slice(0, 110)}"`, "trendInsights");
-    for (const n of collectAllText(p)) if (/NaN|Infinity|undefined/.test(n.text)) F("N15-tax-pct-from-zero-base", `bad token in "${n.text.slice(0, 80)}"`, n.surface);
+  // N15 — no percentage change from a zero or negative base (income, total tax, income after total tax)
+  if (results.length > 1) {
+    const PCT = /\b(up|down) \d+(\.\d+)?%|— -?\d+% total change/;
+    const f0 = first.summary;
+    for (const t of p.trendInsights) {
+      const base = t.type === "income_growth" ? f0.totalIncome : t.type === "tax_efficiency" ? f0.totalTax : t.type === "after_tax" ? f0.totalIncome - f0.totalTax : 1;
+      if (!(base > 0) && PCT.test(t.text)) F("N15-pct-from-nonpositive-base", `${t.type}: "${t.text.slice(0, 110)}"`, "trendInsights");
+    }
+    for (const b of p.strategyTab?.taxBullets ?? []) if (b.startsWith("Total tax:") && !(f0.totalTax > 0) && PCT.test(b)) F("N15-pct-from-nonpositive-base", `print: "${b.slice(0, 110)}"`, "strategy.taxBullets");
+    for (const b of p.strategyTab?.incomeBullets ?? []) if (!(f0.totalIncome > 0) && PCT.test(b)) F("N15-pct-from-nonpositive-base", `print: "${b.slice(0, 110)}"`, "strategy.incomeBullets");
   }
   // N8 — advice that cannot apply to the case type
   const joined = texts.join("\n");
@@ -363,7 +365,7 @@ function reviewNarrative(c, p) {
   if (latestWages === 0 && (last.income.wages != null) && /W-4|withholding/i.test(joined)) F("N8-advice-not-applicable-noW2", `latest year has $0 wages but narrative recommends a W-4/withholding review`, "narrative");
   if (latestWages === 0 && (last.income.wages != null) && /401k|Mega Backdoor/.test(joined)) F("N8-advice-not-applicable-noW2", `latest year has $0 wages but narrative recommends 401k contributions`, "narrative");
   if (last.summary.totalIncome <= 0 && joined.length) {
-    for (const n of narr) if (n.year === last.year && n.surface === "yearInsight.etr") F("N8-zero-income-label", `zero/negative-income year labelled "${n.text}"`, "yearInsight");
+    for (const n of narr) if (n.year === last.year && n.surface === "yearInsight.tax" && !/n\/a|Total tax: \$/.test(n.text)) F("N8-zero-income-label", `zero/negative-income year labelled "${n.text}"`, "yearInsight");
   }
   // N9 — overclaim inventory
   const over = OVERCLAIM_PHRASES.filter(ph => joined.includes(ph));
@@ -373,7 +375,8 @@ function reviewNarrative(c, p) {
   // N11 — tax-growth text with "as earnings entered higher marginal brackets" when ETR actually fell
   if (p.taxRateDelta != null && p.taxRateDelta < 0 && /entered higher marginal brackets/.test(joined)) F("N11-bracket-claim-vs-rate", `text claims earnings "entered higher marginal brackets" but effective rate fell ${(p.taxRateDelta * 100).toFixed(1)}pp first→last`, "trendInsights");
   // N12 — NR transition sentence claims "expanded your taxable base" — check whether taxable/income actually rose at that year
-  if (p.nrTransitionYear) {
+  // (The sentence now only states that the form changes; the rule fires only if the old claim ever returns.)
+  if (p.nrTransitionYear && /expanded your taxable base/.test(p.nrTransitionText ?? "")) {
     const idx = results.findIndex(r => r.year === p.nrTransitionYear);
     const prev = results[idx - 1], cur = results[idx];
     if (prev && cur && metrics[idx].taxableRatio != null && metrics[idx - 1].taxableRatio != null && metrics[idx].taxableRatio < metrics[idx - 1].taxableRatio) F("N12-nr-transition-claim", `NR→1040 text says the transition "expanded your taxable base" but taxable/AGI fell from ${fmtP(metrics[idx - 1].taxableRatio)} to ${fmtP(metrics[idx].taxableRatio)} (standard deduction became available)`, "nrTransition");
@@ -433,12 +436,12 @@ function main() {
 
     console.log(`\n${"═".repeat(100)}\nCASE ${c.id}  [${c.group} / ${c.stratum}]  ${c.label}`);
     if (c.validationWarnings.length) console.log(`  App validation warnings on load: ${c.validationWarnings.join(" | ")}`);
-    console.log(`  ${pad("year", 5)}${pad("form", 8)}${padr("total", 11)}${padr("AGI", 11)}${padr("ded", 9)}${padr("taxable", 11)}${padr("tax", 10)}${padr("ETR", 8)}${padr("Tax/Inc", 8)}${padr("DE", 7)}${padr("ATM", 7)}${padr("ref band", 22)}${padr("FICA", 9)}  health / signals`);
+    console.log(`  ${pad("year", 5)}${pad("form", 8)}${padr("total", 11)}${padr("AGI", 11)}${padr("ded", 9)}${padr("taxable", 11)}${padr("tax", 10)}${padr("ETR", 8)}${padr("Tax/Inc", 8)}${padr("DE", 7)}${padr("ATM", 7)}${padr("ref band", 22)}${padr("FICA", 9)}  tags`);
     p.results.forEach((y, i) => {
       const m = p.metrics[i]; const k = cmp[i]; const s = y.summary;
       const band = k.band ? `${fmtD(k.band.low)}–${fmtD(k.band.high)}${k.taxInBand ? " ✓" : " ✗"}` : "n/a";
       const sig = Object.values(m.insights.signals).filter(Boolean).map(x => x.label).join(", ");
-      console.log(`  ${pad(y.year, 5)}${pad(k.form, 8)}${padr(fmtD(s.totalIncome), 11)}${padr(fmtD(s.adjustedGrossIncome), 11)}${padr(fmtD(k.reportedDed), 9)}${padr(fmtD(s.taxableIncome), 11)}${padr(fmtD(s.totalTax), 10)}${padr(fmtP(m.effectiveTaxRate), 8)}${padr(fmtP(m.taxToIncome), 8)}${padr(fmtP(m.deductionEfficiency), 7)}${padr(fmtP(m.afterTaxMargin), 7)}${padr(band, 22)}${padr(fmtD(k.fica), 9)}  ${m.healthScore} ${m.healthLabel}${m.primarySignal ? ` [${m.primarySignal.flag}]` : ""} | ${sig}`);
+      console.log(`  ${pad(y.year, 5)}${pad(k.form, 8)}${padr(fmtD(s.totalIncome), 11)}${padr(fmtD(s.adjustedGrossIncome), 11)}${padr(fmtD(k.reportedDed), 9)}${padr(fmtD(s.taxableIncome), 11)}${padr(fmtD(s.totalTax), 10)}${padr(fmtP(m.effectiveTaxRate), 8)}${padr(fmtP(m.taxToIncome), 8)}${padr(fmtP(m.deductionEfficiency), 7)}${padr(fmtP(m.afterTaxMargin), 7)}${padr(band, 22)}${padr(fmtD(k.fica), 9)}  ${sig}`);
       if (c.group === "fuzz" && k.rawTax != null) console.log(`        generator's raw tax was ${fmtD(k.rawTax)} (${k.rawTaxInBand ? "inside" : "OUTSIDE"} band) — replaced by reference-consistent ${fmtD(s.totalTax)} for this review`);
     });
     console.log(`  Trend: incomeCagr ${fmtP(p.incomeCagr)}, afterTaxCagr ${fmtP(p.afterTaxCagr)}, taxRateDelta ${p.taxRateDelta == null ? "—" : (p.taxRateDelta * 100).toFixed(1) + "pp"}, lowBase ${p.lowBase}, phase ${p.strategyPhase?.phase ?? "—"}, headline "${p.strategyTab?.headline}"`);
@@ -465,7 +468,7 @@ function main() {
   for (const [rule, n] of Object.entries(sweep.counts).sort()) console.log(`  ${pad(rule, 34)} ${padr(n, 5)}  e.g. ${sweep.examples[rule]}`);
 
   // Hard checks (exit code): exact Tax Table demos (C8/C9), no validator warning on any demo,
-  // and no advice wording on any low-income-profile demo (N14/N15).
+  // and no forbidden wording / no percentage from a non-positive base on ANY demo (N14/N15).
   const hard = [];
   for (const a of all) {
     if (a.c.group !== "demo") continue;
@@ -474,7 +477,7 @@ function main() {
     for (const w of a.c.validationWarnings) hard.push(`${a.c.id} [validator] ${w}`);
   }
   const exactRows = all.filter(a => a.c.profile).flatMap(a => a.cmp).filter(k => k.exact).length;
-  console.log(`\n${"═".repeat(100)}\nHARD CHECKS — ${exactRows} demo year-rows checked for an exact Tax Table Line 24 (C8) and standard deduction (C9); ${all.filter(a => a.c.group === "demo").length} demos checked for validator warnings; low-income demos checked for advice wording (N14/N15)`);
+  console.log(`\n${"═".repeat(100)}\nHARD CHECKS — ${exactRows} demo year-rows checked for an exact Tax Table Line 24 (C8) and standard deduction (C9); ${all.filter(a => a.c.group === "demo").length} demos checked for validator warnings; all demos checked for forbidden wording (N14) and percentages from a non-positive base (N15)`);
   console.log(hard.length ? hard.map(h => "  FAIL " + h).join("\n") : "  all passed");
   process.exitCode = hard.length ? 1 : 0;
 
