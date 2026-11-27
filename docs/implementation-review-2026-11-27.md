@@ -198,6 +198,29 @@ sample amount, route, chart order or Insights order changed.
 | `browser-check.mjs` | all passed: 100 layout runs, 56 panel/loss runs, real 200% zoom (13 pages), 5 PDFs (rental Letter/A4 × light/dark, Tech Employee Letter) — 4 pages each, white margins, ≥1,599 extractable characters per page, required phrases found; loss table at ≥640px and cards below, 16px values, no clipping; Snapshot panels not stretched; phone page menu text fits at 390 and 320px |
 | PDF pages | all 20 pages rendered and inspected: no clipping, aligned tables, no stranded headings, legible text, white pages in both themes |
 
+### Release and live verification
+Commit `317513409b57fbedde6bc41a692c2b6480c082c3` on `main` (tag `taxtobook-2026-11-27b`), pushed to
+`origin`; Vercel served the new build (`assets/index-DrS-sxDG.js`, `assets/index-q23tN5nq.css`) about 30 s
+later. Live check in fresh headless Chromium sessions — 65 of 65 checks passed, no console or HTTP errors:
+
+- `https://taxtobook.com/` redirects to `https://www.taxtobook.com/`; both fresh sessions load the deployed
+  build and the landing page.
+- On both domains: navigation Overview · Horizontal Analysis (Trends) · Vertical Analysis (Year Snapshot) ·
+  Insights · Glossary · About this report, accessible names with both labels; Horizontal Analysis subtitle
+  "Trends · Comparing 2021–2025 · 5 selected years"; caption with the losses clause; the three exact loss
+  rows; "$X positive sources" bar labels; "View source details" with each source's signed amount; rounding
+  notes; deselecting 2023 removes its row; Vertical Analysis subtitle and one-year loss summary for 2023;
+  "May differ from deductions claimed"; Return figures 20px/700; panels at natural height (645 / 894 px);
+  Insights 2025 → 2021 with the newest expanded; print dialog with the clean-PDF help and the browser print
+  dialog opening; all seven samples open; W-2 sample without a loss table.
+- 390px dark: full-width phone menu with both names, loss summary as cards, values 18px, no overflow.
+- PDFs saved from the live site (Chromium print-to-PDF): rental Letter and A4, Tech Employee Letter — 4 pages
+  each, 1,599–2,807 extractable characters per page, all searched phrases (including the rental "Losses:"
+  line and the Tech Employee NIIT note) found; the rental Letter pages were rendered and inspected.
+
+Screenshots: `docs/screenshots/2026-11-27-polish/`. Not checked: Safari, Firefox, a screen reader, and
+the operating-system print dialog itself (the PDFs were produced by Chromium's print-to-PDF engine).
+
 ## Sample data versus independent recomputation
 
 No discrepancy was found. `tests/review.js` recomputes, from the stated assumptions with
