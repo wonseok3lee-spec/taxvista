@@ -291,6 +291,19 @@ the production build with Chromium Save as PDF (Letter and A4). Before images:
   be ≥ 13px, sit ≥ 6px from the other label box, and have a connector whenever it is moved from its
   point. Compact rows must show the series, newest year and amount inside the figure. Letter and A4 PDFs
   are rendered page by page; the end-label amounts are found in the page-1 text.
+- Results (local build): regression 303, synthetic 399, sample review 232, fuzz all passed, focused 154;
+  lint and build clean; `browser-check.mjs` all passed with 87 chart checks (63 gutter, 20 compact rows,
+  4 single-year print), smallest space between two label boxes 7px (Working Family, identical $36,150).
+  The only console messages were the local preview's 404 for `/_vercel/insights/script.js` (served on Vercel only).
+
+### Release and live verification
+Commit `bb619d2` (tag `taxtobook-2026-11-27d`) was served by https://www.taxtobook.com about 10 s after the
+push (bundle `index-D9-NvkKe.js`). Fresh browser contexts on https://taxtobook.com/ (redirects to www) and
+https://www.taxtobook.com/: 13 of 13 checks passed. Freelancer at 1440px light and dark (Overview, Horizontal
+Analysis, print layout): $85,120 and $67,047 in the gutter, clear of the plot; at 390px light and dark: two
+compact rows with 2025 and both amounts; Working Family at 1440px: both $36,150 labels 7px apart with
+connectors on screen and in print. Live Letter and A4 PDFs rendered: page 1 chart labels clear of the lines.
+Screenshots: `docs/screenshots/2026-11-27-chart-labels/live-*`.
 
 ## Sample data versus independent recomputation
 
