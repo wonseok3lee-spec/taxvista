@@ -35,7 +35,13 @@ ok(ascending(firstIndex(pages.overview, ["2025 · 1040", "2024 · 1040", "2023 �
 ok(has(pages.overview, "It is not take-home pay."), "income after total tax is described as not take-home pay");
 ok(has(pages.trends, "+6.3% / year") && has(pages.trends, "2021 → 2025 · 4 elapsed years") && has(pages.trends, "+0.54 percentage points"), "Trends cards: CAGR over 4 elapsed years and point change", pages.trends);
 ok(has(pages.trends, "Total tax / total income (line 24 ÷ line 9)") && has(pages.trends, "Total tax / taxable income (line 24 ÷ line 15)"), "tax-ratio chart legend names both denominators");
-ok(has(pages.trends, "Each bar is 100% of the positive income sources entered"), "income-share bars are 100% of positive sources");
+ok(has(pages.trends, "Shares use positive income sources entered.") && !has(pages.trends, "Losses are shown separately below.") && !has(pages.trends, "How losses affect total income"), "W-2 sample: shares caption without the losses clause, and no loss table");
+ok(has(pages.trends, "$70,480 positive sources") && !/Wages and other earned income 99\.\d%, Taxable interest/.test(pages.trends), "each bar has a short amount label; the long percentage sentence is gone");
+ok(has(pages.trends, "View source details") && has(pages.trends, "Percentages are rounded and may not total 100%."), "source details disclosure and rounding note");
+ok(has(pages.trends, "Horizontal Analysis") && has(pages.trends, "Trends · Comparing 2021–2025 · 5 selected years"), "Horizontal Analysis heading with the Trends descriptor in its subtitle");
+ok(has(pages.snapshot["2025"], "Vertical Analysis") && has(pages.snapshot["2025"], "Year Snapshot · 2025 · Form 1040 · Compared with 2024"), "Vertical Analysis heading with the Year Snapshot descriptor in its subtitle");
+ok(has(pages.snapshot["2025"], "May differ from deductions claimed") && !has(pages.snapshot["2025"], "Not the same as deductions claimed"), "Return figures helper: “May differ from deductions claimed”");
+ok(["overview", "trends", "insights"].every((k) => has(pages[k], "Rates are rounded; changes use unrounded values.")) && has(pages.snapshot["2025"], "Rates are rounded; changes use unrounded values."), "rounding note on Overview, Horizontal Analysis, Vertical Analysis and Insights");
 ok(has(pages.snapshot["2025"], "2025 · Form 1040 · Compared with 2024") && has(pages.snapshot["2025"], "Deduction reported on return") && has(pages.snapshot["2025"], "Line 12e"), "Snapshot: neutral deduction label with 2025 line 12e");
 ok(!/Itemized deduction/i.test(pages.snapshot["2025"]), "the standard deduction is never labelled as itemized on Snapshot");
 ok(has(pages.snapshot["2021"], "No earlier entered year to compare.") && has(pages.snapshot["2021"], "Line 1 ") , "Snapshot 2021: no earlier year; resident wages on line 1", pages.snapshot["2021"]);
@@ -49,8 +55,12 @@ ok(has(pages.glossary, "Examples for") && has(pages.glossary, "In 2025: $70,480"
 ok(has(pages.about, "What these figures show") && has(pages.about, "What they leave out") && has(pages.about, "W-2 Employee (the sample shown)"), "About this report: leads with what the figures show and leave out; sample assumptions open");
 ok(has(pages.about, "How it is checked") && has(pages.print, "Automated checks test arithmetic, input handling and report consistency.") && !/5,000|45 scripted|30 hand-written/.test(pages.about + pages.print), "validation statement (About disclosure and print) without test-count marketing");
 ok(has(pages.toolbar, "Print / Save PDF") && has(pages.toolbar, "Edit data"), "toolbar actions: Edit data, Print / Save PDF");
-const navLabels = qa(".tt-nav button").map((b) => b.textContent.trim());
-ok(JSON.stringify(navLabels) === JSON.stringify(["Overview", "Trends", "Year Snapshot", "Insights", "Glossary", "About this report"]), "navigation labels and order", navLabels.join(", "));
+const navLabels = qa(".tt-nav button").map((b) => b.querySelector(".tt-nav-primary").textContent.trim());
+const navSecondary = qa(".tt-nav button").map((b) => b.querySelector(".tt-nav-secondary")?.textContent.trim() ?? null);
+ok(JSON.stringify(navLabels) === JSON.stringify(["Overview", "Horizontal Analysis", "Vertical Analysis", "Insights", "Glossary", "About this report"]), "navigation labels and order", navLabels.join(", "));
+ok(navSecondary[1] === "Trends" && navSecondary[2] === "Year Snapshot" && navSecondary.filter(Boolean).length === 2, "secondary descriptors: Trends, Year Snapshot", navSecondary.join(", "));
+ok(qa("#tt-page-select option").map((o) => o.textContent).join("|") === "Overview|Horizontal Analysis (Trends)|Vertical Analysis (Year Snapshot)|Insights|Glossary|About this report", "phone page menu names both labels");
+ok(qa(".tt-nav button")[1].textContent.replace(/\s+/g, " ").includes("Horizontal Analysis") && qa(".tt-nav button")[1].textContent.includes("Trends"), "the navigation button's accessible name includes both labels");
 ok(q('.tt-nav button[aria-current="page"]') != null, "active page is marked with aria-current");
 const pr = pages.print;
 ok(has(pr, "Financial Story Report") && has(pr, "Selected years: 2021, 2022, 2023, 2024, 2025"), "print report: title and scope");
@@ -202,7 +212,8 @@ section("TYPED — zero, negative and undefined values");
   await app.enter([{ year: 2025, fields: { totalIncome: "-10000", agi: "-10000", taxableIncome: "0", totalTax: "500", otherIncome: "-12000", wagesTotal: "2000" } }]);
   await app.goPage("snapshot");
   const n = app.pageText();
-  ok(has(n, "Total income is negative.") && has(n, "−$10,500") && has(n, "a loss; not included in the shares"), "loss year: negative income allowed; loss listed separately", n.slice(0, 900));
+  ok(has(n, "Total income is negative.") && has(n, "−$10,500") && has(n, "loss, not included in shares") && has(n, "How losses affect total income in 2025"), "loss year: negative income allowed; loss listed separately", n.slice(0, 900));
+  ok(has(n, "Positive sources\n$2,000") || has(n, "$2,000 | −$12,000 | −$10,000"), "loss year summary: positive $2,000, losses −$12,000, total income −$10,000", n.slice(0, 1200));
   await app.enter([{ year: 2025, fields: { totalIncome: "36150", agi: "36150", taxableIncome: "12525", totalTax: "0" } }]);
   ok(has(app.pageText(), "0.0%") && has(app.pageText(), "$36,150"), "zero tax shows a valid 0.0% ratio");
 }
@@ -255,9 +266,64 @@ for (const c of DEMO_CASES) {
   await app.openSample("re-investor");
   await app.goPage("snapshot");
   await setSelect(q("#tt-snapshot-year"), "2023");
-  ok(has(app.pageText(), "Entered total income $86,700 = positive sources $101,700 − losses $15,000."), "rental loss year: loss listed and reconciled");
+  ok(has(app.pageText(), "2023 | $101,700 | −$15,000 | $86,700 |"), "rental 2023 Snapshot: one-year loss summary", app.pageText().slice(0, 600));
   await app.goPage("about");
   ok(has(app.pageText(), "does not establish positive cash flow"), "rental sample distinguishes taxable profit from cash flow");
+}
+
+section("LOSSES — compact summary, selection scope and data-loss risks");
+{
+  await app.openSample("re-investor");
+  await app.goPage("trends");
+  let t = app.pageText();
+  ok(has(t, "Shares use positive income sources entered. Losses are shown separately below."), "rental: shares caption with the losses clause");
+  ok(has(t, "How losses affect total income") && has(t, "2022 | $98,600 | −$8,000 | $90,600 |") && has(t, "2023 | $101,700 | −$15,000 | $86,700 |") && has(t, "2024 | $104,800 | −$6,000 | $98,800 |"), "rental: the three exact loss rows", t.match(/How losses[\s\S]{0,400}/)?.[0]);
+  ok(!has(t, "2021 | $95,500") && !has(t, "2025 | $112,900 | −"), "only years with negative components get a loss row");
+  const lossTable = t.slice(t.indexOf("How losses affect total income"));
+  ok(lossTable.indexOf("2022 |") < lossTable.indexOf("2023 |") && lossTable.indexOf("2023 |") < lossTable.indexOf("2024 |"), "loss rows ascending, like the chart");
+  ok(!has(t, "a loss; not included in the shares") && !/= positive sources \$[\d,]+ − losses/.test(t), "the repeated per-year loss and equality sentences are gone");
+  await click(button("View source details"));
+  t = app.pageText();
+  ok(has(t, "Additional income from Schedule 1 | −$15,000 | Not included (loss) |") && has(t, "Wages and other earned income | $101,000 | 99.31% |"), "source details keep each source's name, signed amount and exact share", t.match(/2023 \| Wages[\s\S]{0,120}/)?.[0]);
+  await click(q("#tt-year-2023"));
+  t = app.pageText();
+  ok(!has(t, "2023 | $101,700") && has(t, "2022 | $98,600 | −$8,000 | $90,600 |") && has(t, "2024 | $104,800 | −$6,000 | $98,800 |"), "deselecting 2023 removes its loss row");
+  ok(!has(textOf(q(".tt-report")), "2023 · Form 1040 —") && has(textOf(q(".tt-report")), "Losses: Positive sources $98,600 · losses −$8,000 (Additional income from Schedule 1 −$8,000) · total income (line 9) $90,600."), "selected-scope print drops 2023 and keeps the compact loss summary");
+  await app.goPage("snapshot");
+  await setSelect(q("#tt-snapshot-year"), "2023");
+  ok(has(app.pageText(), "Year Snapshot · 2023 · Form 1040") && has(app.pageText(), "2023 | $101,700 | −$15,000 | $86,700 |"), "Vertical Analysis stays independent of the selection (2023 still available)");
+  await click(q("#tt-year-2023"));
+  const pr = textOf(q(".tt-report"));
+  ok(has(pr, "Rates are rounded; changes use unrounded values.") && pr.split("Rates are rounded; changes use unrounded values.").length === 2, "print carries the rounding note once");
+  ok(has(pr, "Calculation: $16,265 ÷ $112,900 = 14.41% of total income; ÷ taxable income $97,150 = 16.74%") && !/= \d+\.\d{4}%/.test(pr), "print calculation details use two decimals");
+  ok(pr.indexOf("Sample assumptions — W-2 income and rental activity") > pr.indexOf("Limitations"), "sample assumptions have their own heading inside Limitations");
+  await click(button("Print / Save PDF"));
+  ok(has(textOf(q('[role="dialog"]')), "For a clean PDF, choose Save as PDF in your browser's print dialog and turn off Headers and footers."), "print dialog: clean-PDF help");
+  await key(q('[role="dialog"]'), "Escape");
+}
+{
+  // Mixed losses in one year: both negatives aggregate; each stays named in the details.
+  await app.enter([{ year: 2025, fields: { totalIncome: "47,000", agi: "47000", taxableIncome: "31250", totalTax: "3500", wagesTotal: "50000", capitalGains: "-2000", otherIncome: "-1000" } }]);
+  await app.goPage("trends");
+  let t = app.pageText();
+  ok(has(t, "2025 | $50,000 | −$3,000 | $47,000 |"), "mixed losses aggregate to −$3,000", t.match(/How losses[\s\S]{0,200}/)?.[0]);
+  ok(has(t, "Not entered: taxable interest, ordinary dividends"), "missing components stay visible next to the year");
+  await click(button("View source details"));
+  t = app.pageText();
+  ok(has(t, "Capital gain or loss | −$2,000 | Not included (loss) |") && has(t, "Additional income from Schedule 1 | −$1,000 | Not included (loss) |") && has(t, "Taxable interest | Not entered | Not entered |"), "each loss keeps its own source label; missing sources read “Not entered”");
+  // Mismatched total: the difference stays visible on screen and in print, and line 9 is not replaced.
+  await app.enter([{ year: 2025, fields: { totalIncome: "60,000", agi: "60000", taxableIncome: "45000", totalTax: "5000", wagesTotal: "50000", otherIncome: "-5000" } }]);
+  await app.goPage("trends");
+  t = app.pageText();
+  ok(has(t, "2025 | $50,000 | −$5,000 | $60,000 |") && has(t, "Entered total income $60,000; the income details entered add up to $45,000, a difference of $15,000."), "mismatch: entered line 9 shown as entered and the difference stated next to the year", t.match(/2025[\s\S]{0,300}/)?.[0]);
+  await app.goPage("snapshot");
+  ok(has(app.pageText(), "a difference of $15,000"), "mismatch note visible on Vertical Analysis");
+  ok(has(textOf(q(".tt-report")), "a difference of $15,000") && has(textOf(q(".tt-report")), "the income details entered add up to $45,000"), "mismatch note in print");
+  // Negative-only: no fabricated share bar.
+  await app.enter([{ year: 2025, fields: { totalIncome: "-5,000", agi: "-5000", taxableIncome: "0", totalTax: "0", wagesTotal: "0", otherIncome: "-5000" } }]);
+  await app.goPage("trends");
+  t = app.pageText();
+  ok(has(t, "No positive income sources to chart") && !has(t, "positive sources\n") && has(t, "2025 | $0 | −$5,000 | −$5,000 |"), "negative-only: no share bar; the loss is still shown factually", t.match(/Income sources entered[\s\S]{0,400}/)?.[0]);
 }
 
 section("PRIVACY — nothing sent, stored or put in a URL");

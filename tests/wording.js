@@ -22,7 +22,7 @@ export const FORBIDDEN_WORDING = new RegExp([
 ].join("|"), "i");
 
 // Labels and features removed by the 2026-11-27 changes; none may reappear on screen or in print.
-export const REMOVED_TERMS = /Effective Tax Rate|Horizontal Analysis|Vertical Analysis|\bCaveats\b|Download Full Report|Below-AGI|Deduction Efficiency|Income Growth Rate|Itemized Deductions:|prior year|\bYoY\b|Year-over-year:|Rapidly rising|Slowly rising|Steady income|Declining income|Analysis Insight Engine/;
+export const REMOVED_TERMS = /Effective Tax Rate|\bCaveats\b|Download Full Report|Below-AGI|Deduction Efficiency|Income Growth Rate|Itemized Deductions:|prior year|\bYoY\b|Year-over-year:|Rapidly rising|Slowly rising|Steady income|Declining income|Analysis Insight Engine/;
 
 // Allowed only inside the definition of a glossary term or a disclosure about payments.
 export const BAD_TEXT = /NaN|Infinity|undefined|\[object Object\]/;

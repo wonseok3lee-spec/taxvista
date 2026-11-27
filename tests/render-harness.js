@@ -52,7 +52,8 @@ export function textOf(root, { includeHidden = false } = {}) {
   return out.join("\n") + "\n";
 }
 
-export const PAGE_LABELS = { overview: "Overview", trends: "Trends", snapshot: "Year Snapshot", insights: "Insights", glossary: "Glossary", about: "About this report" };
+// Primary navigation names (trends and snapshot also carry a secondary descriptor in the same button).
+export const PAGE_LABELS = { overview: "Overview", trends: "Horizontal Analysis", snapshot: "Vertical Analysis", insights: "Insights", glossary: "Glossary", about: "About this report" };
 
 export async function boot({ date = null } = {}) {
   if (date) {
@@ -166,7 +167,7 @@ export async function boot({ date = null } = {}) {
 
   const main = () => q("main#main");
   const pageText = () => textOf(main());
-  const goPage = async (id) => { await click([...q(".tt-nav").querySelectorAll("button")].find((b) => b.textContent.trim() === PAGE_LABELS[id])); await waitFor("#tt-page-title"); };
+  const goPage = async (id) => { await click([...q(".tt-nav").querySelectorAll("button")].find((b) => (b.querySelector(".tt-nav-primary")?.textContent ?? b.textContent).trim() === PAGE_LABELS[id])); await waitFor("#tt-page-title"); };
 
   const capturePages = async () => {
     const out = { snapshot: {} };

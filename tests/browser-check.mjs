@@ -37,7 +37,8 @@ const require = createRequire(path.join(process.env.PW_DIR, "package.json"));
 const { chromium } = require("playwright");
 mkdirSync(outDir, { recursive: true });
 
-const PAGES = { overview: "Overview", trends: "Trends", snapshot: "Year Snapshot", insights: "Insights", glossary: "Glossary", about: "About this report" };
+// Accessible names of the navigation buttons (two pages carry a secondary descriptor).
+const PAGES = { overview: "Overview", trends: "Horizontal Analysis Trends", snapshot: "Vertical Analysis Year Snapshot", insights: "Insights", glossary: "Glossary", about: "About this report" };
 const results = { base, startedAt: new Date().toISOString(), layout: [], contrast: [], keyboard: [], print: [], network: [], consoleErrors: [], failures: [] };
 const failIf = (cond, msg) => { if (cond) results.failures.push(msg); };
 
@@ -226,6 +227,15 @@ for (const theme of ["light", "dark"]) {
       results.layout.push({ width, theme, page: id, ...m });
       failIf(m.overflow > 0, `${width}px ${theme} ${id} overflows by ${m.overflow}px (${m.wideEls.join(", ")})`);
       failIf((width >= 1024) !== m.sidebar, `${width}px ${id}: sidebar ${m.sidebar ? "shown" : "hidden"}`);
+      if (width < 1024) {
+        const fit = await page.evaluate(() => {
+          const sel = document.querySelector("#tt-page-select"); const cs = getComputedStyle(sel);
+          const c = document.createElement("canvas").getContext("2d"); c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+          const text = sel.options[sel.selectedIndex].text;
+          return { text, need: Math.ceil(c.measureText(text).width) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight), have: sel.clientWidth };
+        });
+        failIf(fit.need > fit.have, `${width}px ${theme} ${id}: page menu text "${fit.text}" is cut off (${fit.need}px needed, ${fit.have}px available)`);
+      }
       failIf(m.smallTargets.length > 0, `${width}px ${theme} ${id}: targets under 44px: ${m.smallTargets.slice(0, 4).join("; ")}`);
       if (width === 1440 || width === 390) {
         const c = await contrast(page);
@@ -247,15 +257,41 @@ for (const theme of ["light", "dark"]) {
     const cases = [
       ["sample", () => openSample(page, "intl-student"), ["2025", "2023"]],
       ["long", () => enterCase(page, LONG_CASE), ["2025", "2024"]],
+      ["rental", () => openSample(page, "re-investor"), ["2023", "2025"]],
     ];
     for (const [name, open, years] of cases) {
       await open();
+      if (name === "rental") {
+        await goPage(page, "trends", width);
+        const tr = await page.evaluate(() => {
+          const s = document.querySelector("main .tt-loss-summary");
+          const vis = (e) => !!e && getComputedStyle(e).display !== "none";
+          const rows = [...(s?.querySelectorAll(".tt-loss-table tbody tr") ?? [])].map((r) => [...r.children].map((c) => c.textContent.trim()).join(" | "));
+          const valueSizes = [...(s?.querySelectorAll(vis(s?.querySelector(".tt-loss-table-wrap")) ? ".tt-loss-table td" : ".tt-loss-card dd") ?? [])].map((e) => getComputedStyle(e).fontSize);
+          const clipped = [...(s?.querySelectorAll("td, dd") ?? [])].filter((e) => vis(e) && e.scrollWidth > e.clientWidth + 1).length;
+          return { rows, table: vis(s?.querySelector(".tt-loss-table-wrap")), cards: vis(s?.querySelector(".tt-loss-cards")), valueSizes: [...new Set(valueSizes)], clipped };
+        });
+        results.panel.push({ width, theme, case: "rental-trends-losses", ...tr });
+        failIf(JSON.stringify(tr.rows) !== JSON.stringify(["2022 | $98,600 | −$8,000 | $90,600", "2023 | $101,700 | −$15,000 | $86,700", "2024 | $104,800 | −$6,000 | $98,800"]), `${width}px ${theme}: loss rows ${JSON.stringify(tr.rows)}`);
+        failIf(width < 640 ? !(tr.cards && !tr.table) : !(tr.table && !tr.cards), `${width}px ${theme}: Trends loss layout (table ${tr.table}, cards ${tr.cards})`);
+        failIf(JSON.stringify(tr.valueSizes) !== JSON.stringify(["16px"]) || tr.clipped > 0, `${width}px ${theme}: loss values ${tr.valueSizes} clipped ${tr.clipped}`);
+        await page.locator("main .tt-loss-summary").screenshot({ path: path.join(outDir, `losses-${width}-${theme}.png`) });
+      }
       await goPage(page, "snapshot", width);
       for (const y of years) {
         await page.locator("#tt-snapshot-year").selectOption(y);
         await page.waitForTimeout(100);
         const rows = await panel(page);
         checkPanel(rows, `${width}px ${theme} ${name} ${y}`, width);
+        const geo = await page.evaluate(() => {
+          const [a, b] = [...document.querySelectorAll(".tt-snapshot-cols > section")].map((e) => e.getBoundingClientRect());
+          const sw = document.querySelector(".tt-snapshot-cols > section");
+          const sumTable = sw.querySelector(".tt-loss-table-wrap"), sumCards = sw.querySelector(".tt-loss-cards");
+          const vis = (e) => !!e && getComputedStyle(e).display !== "none";
+          return { sideBySide: Math.abs(a.top - b.top) < 1 && a.left !== b.left, natural: Math.abs(a.height - b.height) > 1 || a.height < 400, aTop: a.top, bTop: b.top, lossTable: vis(sumTable), lossCards: vis(sumCards), hasLoss: !!sumTable };
+        });
+        if (geo.sideBySide) failIf(!geo.natural, `${width}px ${theme} ${name} ${y}: Snapshot panels are stretched to equal height`);
+        if (geo.hasLoss) failIf(width < 640 ? !(geo.lossCards && !geo.lossTable) : !(geo.lossTable && !geo.lossCards), `${width}px ${theme} ${name} ${y}: loss summary layout (table ${geo.lossTable}, cards ${geo.lossCards})`);
         results.panel.push({ width, theme, case: name, year: y, rows: rows?.length ?? 0, valueSize: rows?.[0]?.valueSize, firstRows: rows?.slice(0, 2) });
         await page.locator(".tt-return-figures").screenshot({ path: path.join(outDir, `panel-${width}-${theme}-${name}-${y}.png`) });
       }
@@ -356,28 +392,44 @@ async function zoomShot(page, file) {
 }
 
 // ── Print: PDFs and print-media screenshots ──
-for (const theme of ["light", "dark"]) {
-  const { ctx, page } = await newPage({ width: 1280, theme });
-  await openSample(page, theme === "light" ? "w2-employee" : "intl-student");
+// Chromium's print-to-PDF (the engine behind Chrome's "Save as PDF" destination), with backgrounds on,
+// for the rental sample in both themes and paper sizes, and the Tech Employee sample on Letter.
+const PDF_RUNS = [
+  { theme: "light", sample: "re-investor", formats: ["Letter", "A4"] },
+  { theme: "dark", sample: "re-investor", formats: ["Letter", "A4"] },
+  { theme: "light", sample: "equity-comp", formats: ["Letter"] },
+];
+const PDF_MUST_CONTAIN = ["Financial Story Report", "Figures by year", "Year by year, newest first", "Rates are rounded; changes use unrounded values.", "Limitations", "Sample assumptions"];
+for (const run of PDF_RUNS) {
+  const { ctx, page } = await newPage({ width: 1280, theme: run.theme });
+  await openSample(page, run.sample);
   await page.emulateMedia({ media: "print" });
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  await page.screenshot({ path: path.join(outDir, `print-media-${theme}.png`), fullPage: true });
-  for (const format of ["Letter", "A4"]) {
-    const file = path.join(outDir, `report-${theme}-${format}.pdf`);
+  await page.screenshot({ path: path.join(outDir, `print-media-${run.sample}-${run.theme}.png`), fullPage: true });
+  failIf(!/rgb\(255, 255, 255\)/.test(bg), `${run.theme} print background is ${bg}`);
+  for (const format of run.formats) {
+    const name = `report-${run.sample}-${run.theme}-${format}`;
+    const file = path.join(outDir, `${name}.pdf`);
     const buf = await page.pdf({ path: file, format, printBackground: true });
     const pages = (buf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length;
-    results.print.push({ theme, format, pages, bodyBackground: bg, file: path.basename(file) });
+    const entry = { sample: run.sample, theme: run.theme, format, pages, bodyBackground: bg, file: path.basename(file), producer: (buf.toString("latin1").match(/\/Producer\s*\(([^)]*)\)/) ?? [])[1] ?? null };
+    results.print.push(entry);
+    if (process.env.PDFJS_DIR) {
+      const { ink, margins, text } = await renderPdfPages(file, path.join(outDir, `pdf-${name}`));
+      const all = text.join("\n");
+      const missing = PDF_MUST_CONTAIN.filter((t) => !all.replace(/\s+/g, " ").includes(t));
+      Object.assign(entry, { renderedPages: ink.length, inkPerPage: ink, whiteMargins: margins, textCharsPerPage: text.map((t) => t.length), missingText: missing });
+      failIf(margins.some((m) => !m), `${name}: page margins are not white (${margins.join(", ")})`);
+      failIf(ink.some((x) => x < 0.002), `${name}: a PDF page is (nearly) empty: ${ink.join(", ")}`);
+      failIf(text.some((t) => t.length < 200), `${name}: a page has little or no extractable text: ${text.map((t) => t.length).join(", ")}`);
+      failIf(missing.length > 0, `${name}: text not found in the PDF: ${missing.join(" | ")}`);
+      if (run.sample === "re-investor") {
+        const need = ["Losses: Positive sources $101,700 · losses −$15,000", "total income (line 9) $86,700"];
+        const lost = need.filter((t) => !all.replace(/\s+/g, " ").includes(t));
+        failIf(lost.length > 0, `${name}: loss summary not found in PDF text: ${lost.join(" | ")}`);
+      }
+    } else entry.note = "PDFJS_DIR not set: PDF pages were not rendered";
   }
-  failIf(!/rgb\(255, 255, 255\)/.test(bg), `${theme} print background is ${bg}`);
-  if (process.env.PDFJS_DIR) {
-    for (const format of ["Letter", "A4"]) {
-      const { ink, margins } = await renderPdfPages(path.join(outDir, `report-${theme}-${format}.pdf`), path.join(outDir, `pdf-${theme}-${format}`));
-      const entry = results.print.find((p) => p.theme === theme && p.format === format);
-      Object.assign(entry, { renderedPages: ink.length, inkPerPage: ink, whiteMargins: margins });
-      failIf(margins.some((m) => !m), `${theme} ${format}: page margins are not white (${margins.join(", ")})`);
-      failIf(ink.some((x) => x < 0.002), `${theme} ${format}: a PDF page is (nearly) empty: ${ink.join(", ")}`);
-    }
-  } else results.print.push({ note: "PDFJS_DIR not set: PDF pages were not rendered" });
   await page.emulateMedia({ media: "screen" });
   await ctx.close();
 }
@@ -387,15 +439,16 @@ async function renderPdfPages(pdfFile, prefix) {
   const dir = process.env.PDFJS_DIR;
   const html = `<!doctype html><body style="margin:0;background:#888"><script type="module">
 import * as pdfjs from "/pdf.mjs"; pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.mjs";
-const doc = await pdfjs.getDocument("/doc.pdf").promise; const ink = []; const margins = [];
+const doc = await pdfjs.getDocument("/doc.pdf").promise; const ink = []; const margins = []; const text = [];
 for (let i = 1; i <= doc.numPages; i++) { const pg = await doc.getPage(i); const vp = pg.getViewport({ scale: 1.25 });
   const c = document.createElement("canvas"); c.id = "p" + i; c.width = vp.width; c.height = vp.height; c.style.display = "block"; c.style.marginBottom = "8px";
   document.body.appendChild(c); const ctx = c.getContext("2d"); await pg.render({ canvasContext: ctx, viewport: vp }).promise;
   const d = ctx.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k] < 245 || d[k + 1] < 245 || d[k + 2] < 245) n++;
   ink.push(Math.round(n / (c.width * c.height) * 10000) / 10000);
   const px = (x, y) => { const q = (y * c.width + x) * 4; return Math.min(d[q], d[q + 1], d[q + 2]); };
-  margins.push(Math.min(px(4, 4), px(c.width - 5, 4), px(4, c.height - 5), px(c.width - 5, c.height - 5)) >= 245); }
-window.__margins = margins; window.__ink = ink;</script></body>`;
+  margins.push(Math.min(px(4, 4), px(c.width - 5, 4), px(4, c.height - 5), px(c.width - 5, c.height - 5)) >= 245);
+  const tc = await pg.getTextContent(); text.push(tc.items.map((it) => it.str).join(" ")); }
+window.__margins = margins; window.__text = text; window.__ink = ink;</script></body>`;
   const p = await browser.newPage({ viewport: { width: 1100, height: 1400 } });
   await p.route("http://pdf.local/**", (r) => {
     const u = new URL(r.request().url()).pathname;
@@ -407,9 +460,10 @@ window.__margins = margins; window.__ink = ink;</script></body>`;
   await p.waitForFunction(() => window.__ink, null, { timeout: 60000 });
   const ink = await p.evaluate(() => window.__ink);
   const margins = await p.evaluate(() => window.__margins);
+  const text = await p.evaluate(() => window.__text);
   for (let i = 1; i <= ink.length; i++) await p.locator("#p" + i).screenshot({ path: `${prefix}-p${i}.png` });
   await p.close();
-  return { ink, margins };
+  return { ink, margins, text };
 }
 
 // ── Network: no request contains an entered figure ──

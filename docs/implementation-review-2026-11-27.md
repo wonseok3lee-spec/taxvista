@@ -149,6 +149,55 @@ zoom screenshots use a DevTools-protocol capture.
 - Observation, not changed in this batch: a 1040-NR entry with NEC tax larger than total tax is
   accepted without a warning, although NEC tax is part of line 24.
 
+## Presentation and report polish (27 November 2026, third batch)
+
+Scope from the chart-polish handoff: terminology, income-source and loss presentation, Snapshot panel
+heights, one helper text, a rounding note, print page flow and PDF export verification. No calculation,
+sample amount, route, chart order or Insights order changed.
+
+### Changes
+- **Names:** `trends` is **Horizontal Analysis** with the descriptor **Trends**; `snapshot` is **Vertical
+  Analysis** with **Year Snapshot**. Sidebar buttons show both lines (secondary 13px, accessible name "Horizontal
+  Analysis Trends"); the phone menu reads "Horizontal Analysis (Trends)"; page subtitles start with the
+  descriptor; cross-links and helper text use the new names. `tests/wording.js` no longer lists these names
+  as removed terms.
+- **Income sources (Horizontal Analysis):** one caption ("Shares use positive income sources entered." plus
+  "Losses are shown separately below." when needed); each bar shows only its year and "$X positive sources";
+  the per-year percentage and loss sentences are gone; **How losses affect total income** lists the years with
+  negative components (rental sample: 2022 $98,600 / −$8,000 / $90,600; 2023 $101,700 / −$15,000 / $86,700;
+  2024 $104,800 / −$6,000 / $98,800) as a table ≥640px and cards below; **View source details** keeps every
+  source's name, signed amount and exact share; "Percentages are rounded and may not total 100%." The data
+  comes from `compositionSummary()` (structured metrics). Missing-component and mismatch notes stay visible
+  next to their year, and total income is always the entered line 9.
+- **Vertical Analysis:** the same caption once, a one-year loss summary instead of the loss/equality prose, the
+  two panels at natural height (`.tt-snapshot-cols`), and "May differ from deductions claimed".
+- **Rounding note** "Rates are rounded; changes use unrounded values." on Overview, Horizontal Analysis,
+  Vertical Analysis, Insights and once in print.
+- **Print:** calculation details at two decimals; a "Losses:" line per loss year instead of repeated prose;
+  the "Year by year" and "Definitions" headings travel with their first block (a stranded "Year by year"
+  heading at the bottom of page 1 was found on A4 and fixed); Limitations and sample assumptions each kept on
+  one page, the sample block with its own heading; one less duplicated growth clause. Print dialog adds "For a
+  clean PDF, choose Save as PDF in your browser's print dialog and turn off Headers and footers."
+- **Phone menu:** below 640px the page menu gets its own full-width row (the longer names were cut off at
+  390px); at 320px its horizontal padding is a few pixels smaller.
+
+### PDF export finding
+- The supplied `Tech-Employee-current-report.pdf` (producer "Microsoft: Print To PDF", 4 pages) has **0
+  extractable characters** on every page (pdf.js text extraction): its lettering is outlined.
+- Chromium's own print-to-PDF of the same sample (producer "Skia/PDF m153", the engine behind Chrome's Save
+  as PDF destination; Letter, backgrounds on, no browser headers/footers) has **1,462–2,448 characters per
+  page** and every searched phrase is found. The app's export path is therefore kept; the recommended path is
+  Save as PDF with Headers and footers off. The Microsoft printer was not driven in this check, so the outlined
+  text is recorded as an observation of that file, not a proven cause.
+
+### Checks (local build, before deployment)
+| Check | Result |
+| --- | --- |
+| `regression.js` | 289 passed (adds structured composition-summary cases: rental rows, mixed losses, mismatch, missing, negative-only, no details) |
+| `focused.js` (PowerShell) | 146 passed (adds names, captions, exact loss rows, deselecting 2023, independence of Vertical Analysis, mixed losses, mismatch on screen and print, negative-only, two-decimal print, rounding note, dialog help) |
+| `browser-check.mjs` | all passed: 100 layout runs, 56 panel/loss runs, real 200% zoom (13 pages), 5 PDFs (rental Letter/A4 × light/dark, Tech Employee Letter) — 4 pages each, white margins, ≥1,599 extractable characters per page, required phrases found; loss table at ≥640px and cards below, 16px values, no clipping; Snapshot panels not stretched; phone page menu text fits at 390 and 320px |
+| PDF pages | all 20 pages rendered and inspected: no clipping, aligned tables, no stranded headings, legible text, white pages in both themes |
+
 ## Sample data versus independent recomputation
 
 No discrepancy was found. `tests/review.js` recomputes, from the stated assumptions with

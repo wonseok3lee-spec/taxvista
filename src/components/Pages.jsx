@@ -4,7 +4,8 @@
 import { useMemo, useState } from "react";
 import { KpiCard, Disclosure, WarningList } from "./common.jsx";
 import { IncomeChart, TaxRatioChart, SourceShares } from "./charts.jsx";
-import { compositionNotes } from "../utils/compositionText.js";
+import { compositionSummary } from "../utils/compositionText.js";
+import { LossSummary } from "./charts.jsx";
 import {
   money, moneyWhole, pct, pct4, signedPct, signedMoney, percentagePoints, enteredMoney, sharePct, plural, DASH,
 } from "../utils/format.js";
@@ -95,7 +96,7 @@ export function Overview({ report, palette, onOpenSnapshot, onNavigate, onEditYe
         <FourKpis record={newest} comparison={c} />
         <p className="tt-note">
           {c ? c.caption + "." : report.selected.length === 1 ? REPORT_COPY.selectAnother : REPORT_COPY.noEarlier}{" "}
-          {REPORT_COPY.afterTaxShort}
+          {REPORT_COPY.afterTaxShort} {REPORT_COPY.roundingNote}
         </p>
         <p><button type="button" className="tt-btn-link tt-link-row" onClick={() => onNavigate("glossary", "income-after-total-tax")}>Definition of income after total tax</button></p>
       </section>
@@ -110,7 +111,7 @@ export function Overview({ report, palette, onOpenSnapshot, onNavigate, onEditYe
         <p className="tt-note tt-scroll-hint">Scroll sideways to see every column.</p>
         <div className="tt-table-wrap" role="region" aria-label="Figures by year" tabIndex={0}>
           <table className="tt-table">
-            <caption className="tt-visually-hidden">Return figures by year, newest first. Select a year to open it in Year Snapshot.</caption>
+            <caption className="tt-visually-hidden">Return figures by year, newest first. Select a year to open it in Vertical Analysis (Year Snapshot).</caption>
             <thead>
               <tr>
                 <th scope="col">Year / form</th>
@@ -126,7 +127,7 @@ export function Overview({ report, palette, onOpenSnapshot, onNavigate, onEditYe
               {byYear.map((r) => (
                 <tr key={r.year}>
                   <th scope="row">
-                    <button type="button" className="tt-row-btn" onClick={() => onOpenSnapshot(r.year)} aria-label={`${r.year} Form ${r.formType}: open in Year Snapshot`}>
+                    <button type="button" className="tt-row-btn" onClick={() => onOpenSnapshot(r.year)} aria-label={`${r.year} Form ${r.formType}: open in Vertical Analysis (Year Snapshot)`}>
                       {r.year} · {r.formType}
                     </button>
                   </th>
@@ -164,8 +165,8 @@ export function Trends({ report, palette }) {
     <>
       <header className="tt-page-head">
         <div>
-          <h1 tabIndex={-1} id="tt-page-title">Trends</h1>
-          <p className="tt-page-sub">{scopeLine(report)}</p>
+          <h1 tabIndex={-1} id="tt-page-title">Horizontal Analysis</h1>
+          <p className="tt-page-sub">Trends · {scopeLine(report)}</p>
         </div>
       </header>
       <div className="tt-kpis">
@@ -179,6 +180,7 @@ export function Trends({ report, palette }) {
         />
       </div>
       {t.summary && <p>{t.summary}</p>}
+      {t.multi && <p className="tt-note">{REPORT_COPY.roundingNote}</p>}
       <ContextNotes report={report} />
       <section className="tt-card" aria-labelledby="tt-tr-1">
         <div className="tt-card-head"><h2 id="tt-tr-1" className="tt-section-title">Income over time</h2></div>
@@ -208,6 +210,7 @@ function SourcesList({ record, palette }) {
       ) : (
         <>
           {c.message && <p className="tt-note" style={{ marginBottom: 8 }}>{c.message}</p>}
+          {c.compositionAvailable && <p className="tt-chart-caption">{c.lossTotal > 0 ? REPORT_COPY.sharesCaptionLosses : REPORT_COPY.sharesCaption}</p>}
           <div className="tt-barlist">
             {c.parts.map((p) => (
               <div key={p.key} className="tt-barlist-row">
@@ -224,10 +227,13 @@ function SourcesList({ record, palette }) {
               </div>
             ))}
           </div>
-          <div className="tt-note" style={{ marginTop: 12, display: "grid", gap: 4 }}>
-            {c.compositionAvailable && <div>Shares are of the positive income sources entered ({money(c.positiveTotal)}). Losses are not included in the shares.</div>}
-            {compositionNotes(record).map((t, i) => <div key={i}>{t}</div>)}
-          </div>
+          <LossSummary records={[record]} title={`How losses affect total income in ${record.year}`} />
+          {compositionSummary(record).statusNotes.length > 0 && (
+            <div className="tt-note" style={{ marginTop: 12, display: "grid", gap: 4 }}>
+              {compositionSummary(record).statusNotes.map((t, i) => <div key={i}>{t}</div>)}
+            </div>
+          )}
+          {c.compositionAvailable && <p className="tt-chart-note">{REPORT_COPY.sharesRounded}</p>}
         </>
       )}
     </section>
@@ -271,7 +277,7 @@ function ReturnFigures({ record }) {
         <ReturnRow label="Total tax / taxable income" refText="Line 24 ÷ line 15"
           value={m.taxToTaxable == null ? DASH : pct(m.taxToTaxable)}
           note={m.taxToTaxable == null ? unavailableReason("taxToTaxable", record) : null} />
-        <ReturnRow label="AGI − taxable income" refText="Not the same as deductions claimed" value={money(m.agiMinusTaxable)}
+        <ReturnRow label="AGI − taxable income" refText="May differ from deductions claimed" value={money(m.agiMinusTaxable)}
           note={m.agiMinusTaxableRatio != null ? `${pct(m.agiMinusTaxableRatio)} of total income` : null} />
       </dl>
     </section>
@@ -307,8 +313,8 @@ export function Snapshot({ report, palette, snapshotYear, onSnapshotYear, onEdit
     <>
       <header className="tt-page-head">
         <div>
-          <h1 tabIndex={-1} id="tt-page-title">Year Snapshot</h1>
-          <p className="tt-page-sub">{record.year} · Form {record.formType} · {comparison ? comparison.caption : "No earlier entered year to compare."}</p>
+          <h1 tabIndex={-1} id="tt-page-title">Vertical Analysis</h1>
+          <p className="tt-page-sub">Year Snapshot · {record.year} · Form {record.formType} · {comparison ? comparison.caption : "No earlier entered year to compare."}</p>
         </div>
         <div>
           <label className="tt-field-label" htmlFor="tt-snapshot-year">Year</label>
@@ -318,12 +324,12 @@ export function Snapshot({ report, palette, snapshotYear, onSnapshotYear, onEdit
         </div>
       </header>
       <FourKpis record={record} comparison={comparison} />
-      <p className="tt-note">{REPORT_COPY.afterTaxShort} Comparisons on this page use the nearest earlier entered year, whatever years are selected for trends.</p>
+      <p className="tt-note">{REPORT_COPY.afterTaxShort} Comparisons on this page use the nearest earlier entered year, whatever years are selected in Horizontal Analysis. {REPORT_COPY.roundingNote}</p>
       {comparison?.basisChange && <p className="tt-context-note">{REPORT_COPY.mixedFormNote}</p>}
       {record.formType === "1040-NR" && <p className="tt-context-note">{REPORT_COPY.nrNote}</p>}
       <NrContext record={record} />
       <WarningList warnings={record.warnings} onEdit={onEditYear} />
-      <div className="tt-two-col">
+      <div className="tt-two-col tt-snapshot-cols">
         <SourcesList record={record} palette={palette} />
         <ReturnFigures record={record} />
       </div>
@@ -417,7 +423,7 @@ export function Insights({ report, onEditYear }) {
         <YearCard key={card.year} card={card} latest={i === 0} expanded={!!open[card.year]}
           onToggle={() => setOpen((o) => ({ ...o, [card.year]: !o[card.year] }))} onEditYear={onEditYear} />
       ))}
-      <p className="tt-note">Based on the figures entered. {REPORT_COPY.afterTaxShort}</p>
+      <p className="tt-note">Based on the figures entered. {REPORT_COPY.afterTaxShort} {REPORT_COPY.roundingNote}</p>
     </>
   );
 }

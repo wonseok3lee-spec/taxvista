@@ -7,10 +7,11 @@ import {
   LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList, ResponsiveContainer,
 } from "recharts";
 import { DataTable } from "./common.jsx";
-import { money, axisMoney, pct, sharePct, sharePctExact, yearSpan, DASH } from "../utils/format.js";
+import { money, axisMoney, pct, sharePctExact, yearSpan, DASH } from "../utils/format.js";
 import { shortLabel } from "../data/fields.js";
 import { unavailableReason } from "../utils/calculateMetrics.js";
-import { compositionNotes } from "../utils/compositionText.js";
+import { compositionSummary } from "../utils/compositionText.js";
+import { REPORT_COPY } from "../content/reportCopy.js";
 
 function Frame({ fixedWidth, height, children }) {
   if (fixedWidth) return children(fixedWidth, height);
@@ -140,38 +141,81 @@ export function TaxRatioChart({ rows, records, palette, fixedWidth = null, heigh
   );
 }
 
+/**
+ * "How losses affect total income": one row per record that has negative entered components.
+ * Losses are the signed sum of those components (−lossTotal); total income is line 9 as entered.
+ * A semantic table on wider screens; stacked year cards below 640px (CSS switches between them).
+ */
+export function LossSummary({ records, title = "How losses affect total income", headingLevel = 3 }) {
+  const rows = records.map(compositionSummary).filter((s) => s.hasLoss);
+  if (rows.length === 0) return null;
+  const H = `h${headingLevel}`;
+  return (
+    <section className="tt-loss-summary" aria-label={title}>
+      <H className="tt-loss-title">{title}</H>
+      <div className="tt-loss-table-wrap">
+        <table className="tt-loss-table">
+          <thead>
+            <tr><th scope="col">Year</th><th scope="col" className="tt-r">Positive sources</th><th scope="col" className="tt-r">Losses</th><th scope="col" className="tt-r">Total income</th></tr>
+          </thead>
+          <tbody>
+            {rows.map((s) => (
+              <tr key={s.year}>
+                <th scope="row">{s.year}</th>
+                <td className="tt-r">{money(s.positiveTotal)}</td>
+                <td className="tt-r">{money(s.signedLoss)}</td>
+                <td className="tt-r">{money(s.enteredTotal)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="tt-loss-cards">
+        {rows.map((s) => (
+          <div className="tt-loss-card" key={s.year}>
+            <div className="tt-loss-card-year">{s.year}</div>
+            <dl>
+              <div><dt>Positive sources</dt><dd>{money(s.positiveTotal)}</dd></div>
+              <div><dt>Losses</dt><dd>{money(s.signedLoss)}</dd></div>
+              <div><dt>Total income</dt><dd>{money(s.enteredTotal)}</dd></div>
+            </dl>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 export function SourceShares({ records, palette, showTable = true }) {
   const keysUsed = [...new Set(records.flatMap((r) => r.metrics.composition.parts.filter((p) => p.share > 0).map((p) => p.key)))];
   const anyChart = records.some((r) => r.metrics.composition.compositionAvailable);
+  const anyLoss = records.some((r) => r.metrics.composition.lossTotal > 0);
   return (
     <figure className="tt-chart" aria-label="Share of positive income sources entered">
       {!records.some((r) => r.metrics.composition.anyEntered) ? (
         <p className="tt-note">Income details were not entered for the selected years.</p>
       ) : (
         <>
+          <p className="tt-chart-caption">{anyLoss ? REPORT_COPY.sharesCaptionLosses : REPORT_COPY.sharesCaption}</p>
           <div className="tt-share-rows">
             {records.map((r) => {
               const c = r.metrics.composition;
+              const sum = compositionSummary(r);
               return (
                 <div className="tt-share-row" key={r.year}>
                   <div className="tt-share-year">{r.year}</div>
                   {c.compositionAvailable ? (
                     <div className="tt-share-bar" aria-hidden="true">
                       {c.parts.filter((p) => p.share > 0).map((p) => (
-                        <div key={p.key} className="tt-share-seg" style={{ width: `${p.share * 100}%`, background: palette.sources[p.key] }} title={`${shortLabel(p.key, r.formType, r.year)} ${sharePct(p.share)}`} />
+                        <div key={p.key} className="tt-share-seg" style={{ width: `${p.share * 100}%`, background: palette.sources[p.key] }} />
                       ))}
                     </div>
                   ) : (
                     <div className="tt-share-empty">{c.anyEntered ? "No positive income sources to chart" : "Details not entered"}</div>
                   )}
                   <div className="tt-share-meta">
-                    {c.compositionAvailable && (
-                      <div>
-                        Positive sources entered: {money(c.positiveTotal)} ·{" "}
-                        {c.parts.filter((p) => p.share > 0).map((p) => `${shortLabel(p.key, r.formType, r.year)} ${sharePct(p.share)}`).join(", ")}
-                      </div>
-                    )}
-                    {compositionNotes(r).map((t, i) => <div key={i}>{t}</div>)}
+                    {c.compositionAvailable && <div className="tt-share-amount">{money(c.positiveTotal)} positive sources</div>}
+                    {sum.statusNotes.map((t, i) => <div key={i}>{t}</div>)}
                   </div>
                 </div>
               );
@@ -184,9 +228,10 @@ export function SourceShares({ records, palette, showTable = true }) {
               ))}
             </ul>
           )}
-          <p className="tt-chart-note">Each bar is 100% of the positive income sources entered for that year. Losses are listed separately and are not included in the shares. Rounded percentages may not sum to 100%.</p>
+          <LossSummary records={records} />
           {showTable && (
             <DataTable
+              label="View source details"
               caption="Income sources entered, by year"
               columns={[
                 { key: "year", label: "Year" },
@@ -202,6 +247,7 @@ export function SourceShares({ records, palette, showTable = true }) {
               })))}
             />
           )}
+          <p className="tt-chart-note">{REPORT_COPY.sharesRounded}</p>
         </>
       )}
     </figure>

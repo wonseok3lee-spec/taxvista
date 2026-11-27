@@ -10,7 +10,7 @@ import { DISCLOSURES, REPORT_COPY } from "../content/reportCopy.js";
 import { Overview, Trends, Snapshot, Insights, Glossary, About } from "./Pages.jsx";
 import ReportPrint from "./ReportPrint.jsx";
 import { ThemeButton, Wordmark } from "./Entry.jsx";
-import { PAGES } from "../content/pages.js";
+import { PAGES, pageName } from "../content/pages.js";
 
 
 function YearChecks({ entered, selected, onChange, idPrefix }) {
@@ -23,7 +23,7 @@ function YearChecks({ entered, selected, onChange, idPrefix }) {
   return (
     <fieldset className="tt-years-group">
       <legend>Compare years</legend>
-      <p className="tt-note">Used in Overview, Trends and Insights.</p>
+      <p className="tt-note">Used in Overview, Horizontal Analysis (Trends) and Insights.</p>
       {years.map((y) => {
         const on = selected.includes(y);
         const last = on && selected.length === 1;
@@ -77,6 +77,7 @@ function PrintDialog({ report, allYears, onCancel, onConfirm }) {
           </label>
         </fieldset>
         <p id="tt-print-help" className="tt-note">{REPORT_COPY.printHelp}</p>
+        <p className="tt-note">{REPORT_COPY.printCleanPdf}</p>
         <div className="tt-dialog-actions">
           <button type="button" className="tt-btn" onClick={onCancel}>Cancel</button>
           <button type="button" className="tt-btn tt-btn-primary" onClick={() => onConfirm(scope)}>Open print dialog</button>
@@ -161,7 +162,7 @@ export default function Dashboard({
               <div className="tt-mobile-page">
                 <label className="tt-field-label" htmlFor="tt-page-select">Page</label>
                 <select id="tt-page-select" className="tt-select" value={page} onChange={(e) => onPage(e.target.value)}>
-                  {PAGES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                  {PAGES.map((p) => <option key={p.id} value={p.id}>{pageName(p.id)}</option>)}
                 </select>
               </div>
               <div className="tt-mobile-years">
@@ -181,7 +182,8 @@ export default function Dashboard({
             <nav aria-label="Report pages" className="tt-nav">
               {PAGES.map((p) => (
                 <button key={p.id} type="button" className="tt-nav-item" aria-current={page === p.id ? "page" : undefined} onClick={() => onPage(p.id)}>
-                  {p.label}
+                  <span className="tt-nav-primary">{p.label}</span>
+                  {p.secondary && <>{" "}<span className="tt-nav-secondary">{p.secondary}</span></>}
                 </button>
               ))}
             </nav>

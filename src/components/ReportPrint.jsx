@@ -3,8 +3,8 @@
 // expanded here, whatever is collapsed on screen. Glossary examples use the newest included year.
 
 import { IncomeChart } from "./charts.jsx";
-import { compositionNotes } from "../utils/compositionText.js";
-import { money, pct, pct4, signedPct, signedMoney, percentagePoints, sharePct, plural, DASH } from "../utils/format.js";
+import { compositionSummary, compositionPrintLine } from "../utils/compositionText.js";
+import { money, pct, signedPct, signedMoney, percentagePoints, sharePct, plural, DASH } from "../utils/format.js";
 import { unavailableReason } from "../utils/calculateMetrics.js";
 import { shortLabel } from "../data/fields.js";
 import { REPORT_COPY, DISCLOSURES } from "../content/reportCopy.js";
@@ -59,7 +59,7 @@ export default function ReportPrint({ report, scope, sampleId, generatedOn }) {
         {t.multi && (
           <p className="pr-note">
             {plural(t.elapsedYears, "elapsed year")} ({t.first.year}–{t.last.year}).
-            {" "}Annualized change in total income: {t.incomeCagr == null ? DASH : `${signedPct(t.incomeCagr)} per year`}.
+            {t.incomeCagr == null || !t.summary ? <>{" "}Annualized change in total income: {t.incomeCagr == null ? DASH : `${signedPct(t.incomeCagr)} per year`}.</> : null}
             {" "}Annualized change in income after total tax: {t.afterTaxCagr == null ? DASH : `${signedPct(t.afterTaxCagr)} per year`}.
             {" "}Change in tax / total income: {t.taxToIncomeDeltaPoints == null ? DASH : percentagePoints(t.taxToIncomeDeltaPoints)}.
             {t.smallBase ? ` ${REPORT_COPY.smallBase}` : ""}
@@ -110,10 +110,11 @@ export default function ReportPrint({ report, scope, sampleId, generatedOn }) {
       </section>
 
       <section>
-        <h2>Year by year, newest first</h2>
-        {report.cards.map((card) => {
+        {/* The heading and its note travel with the first year block, so the heading is never stranded at a page bottom. */}
+        {(() => { const blocks = report.cards.map((card) => {
           const r = card.record;
           const comp = r.metrics.composition;
+          const sum = compositionSummary(r);
           return (
             <div className="pr-year" key={card.year}>
               <h3>{card.year} · Form {card.formType} — {card.caption}</h3>
@@ -122,10 +123,10 @@ export default function ReportPrint({ report, scope, sampleId, generatedOn }) {
               {card.basisNote && <p className="pr-note">{card.basisNote}</p>}
               {card.warnings.map((w, i) => <p className="pr-warn" key={i}>{w.message}</p>)}
               <p className="pr-note">
-                Calculation: {money(r.values.totalTax)} ÷ {money(r.values.totalIncome)} = {r.metrics.taxToIncome == null ? DASH : pct4(r.metrics.taxToIncome)} of total income;
-                {" "}÷ taxable income {money(r.values.taxableIncome)} = {r.metrics.taxToTaxable == null ? `${DASH} (${unavailableReason("taxToTaxable", r)})` : pct4(r.metrics.taxToTaxable)};
+                Calculation: {money(r.values.totalTax)} ÷ {money(r.values.totalIncome)} = {r.metrics.taxToIncome == null ? DASH : pct(r.metrics.taxToIncome, 2)} of total income;
+                {" "}÷ taxable income {money(r.values.taxableIncome)} = {r.metrics.taxToTaxable == null ? `${DASH} (${unavailableReason("taxToTaxable", r)})` : pct(r.metrics.taxToTaxable, 2)};
                 {" "}income after total tax {money(r.metrics.incomeAfterTotalTax)};
-                {" "}AGI − taxable income {money(r.metrics.agiMinusTaxable)}{r.metrics.agiMinusTaxableRatio != null ? ` (${pct(r.metrics.agiMinusTaxableRatio)} of total income)` : ""}.
+                {" "}AGI − taxable income {money(r.metrics.agiMinusTaxable)}{r.metrics.agiMinusTaxableRatio != null ? ` (${pct(r.metrics.agiMinusTaxableRatio, 2)} of total income)` : ""}.
               </p>
               {comp.compositionAvailable && (
                 <p className="pr-note">
@@ -133,19 +134,28 @@ export default function ReportPrint({ report, scope, sampleId, generatedOn }) {
                 </p>
               )}
               {!comp.anyEntered && <p className="pr-note">{comp.message}</p>}
-              {compositionNotes(r).map((n, i) => <p className="pr-note" key={i}>{n}</p>)}
+              {sum.hasLoss && <p className="pr-note"><strong>Losses:</strong> {compositionPrintLine(sum)}</p>}
+              {sum.statusNotes.map((n, i) => <p className="pr-note" key={i}>{n}</p>)}
               {r.formType === "1040-NR" && (
                 <p className="pr-note">Treaty-exempt income (not part of line 9): {r.values.treatyExempt == null ? "Not entered" : money(r.values.treatyExempt)}. Tax on income not effectively connected (included in line 24): {r.values.necTax == null ? "Not entered" : money(r.values.necTax)}.</p>
               )}
             </div>
           );
-        })}
+        });
+        return (
+          <>
+            <div className="pr-keep">
+              <h2>Year by year, newest first</h2>
+              <p className="pr-note">{REPORT_COPY.roundingNote}</p>
+              {blocks[0]}
+            </div>
+            {blocks.slice(1)}
+          </>
+        ); })()}
       </section>
 
       <section>
-        <h2>Definitions</h2>
-        <p className="pr-note">Examples use {newest.year}, the newest year in this report.</p>
-        {terms.map((g) => {
+        {(() => { const defs = terms.map((g) => {
           const v = g.value ? g.value(newest) : null;
           return (
             <p className="pr-def" key={g.id}>
@@ -153,10 +163,20 @@ export default function ReportPrint({ report, scope, sampleId, generatedOn }) {
               {v != null ? ` In ${newest.year}: ${v}.` : ""}
             </p>
           );
-        })}
+        });
+        return (
+          <>
+            <div className="pr-keep">
+              <h2>Definitions</h2>
+              <p className="pr-note">Examples use {newest.year}, the newest year in this report.</p>
+              {defs[0]}
+            </div>
+            {defs.slice(1)}
+          </>
+        ); })()}
       </section>
 
-      <section>
+      <section className="pr-keep">
         <h2>Limitations</h2>
         <p>{REPORT_COPY.scopeNote}</p>
         <p>{REPORT_COPY.paymentsNote}</p>
@@ -165,7 +185,8 @@ export default function ReportPrint({ report, scope, sampleId, generatedOn }) {
         <p>{DISCLOSURES.tool} {DISCLOSURES.accuracy}</p>
         {sample && (
           <div className="pr-keep">
-            <p><strong>Sample assumptions — {sample.label}.</strong> {sample.note}</p>
+            <h3>Sample assumptions — {sample.label}</h3>
+            <p>{sample.note}</p>
             <ul className="tt-bullets">{sample.assumptions.map((a, i) => <li key={i}>{a}</li>)}</ul>
           </div>
         )}

@@ -334,6 +334,10 @@ button, input, select { font: inherit; color: inherit; }
   cursor: pointer;
 }
 .tt-nav-item:hover { background: var(--surface-2); color: var(--text); }
+/* Two-line navigation items: primary name at the normal size, plain-English descriptor under it. */
+.tt-nav-primary { display: block; line-height: 1.3; }
+.tt-nav-secondary { display: block; font-size: 13px; line-height: 1.3; color: var(--text-2); font-weight: 400; margin-top: 2px; }
+.tt-nav-item[aria-current="page"] .tt-nav-secondary { color: var(--text-2); }
 .tt-nav-item[aria-current="page"] {
   background: var(--surface-2);
   border-left-color: var(--accent);
@@ -396,6 +400,27 @@ button, input, select { font: inherit; color: inherit; }
 .tt-share-bar { display: flex; height: 28px; border-radius: 6px; overflow: hidden; background: var(--surface-2); }
 .tt-share-seg { height: 100%; min-width: 2px; }
 .tt-share-meta { grid-column: 2; color: var(--text-2); font-size: 14px; }
+.tt-share-amount { color: var(--text); font-variant-numeric: tabular-nums; }
+.tt-chart-caption { color: var(--text-2); font-size: 15px; margin: 0 0 12px; }
+
+/* "How losses affect total income": a table on wider screens, stacked cards below 640px. */
+.tt-loss-summary { margin-top: 20px; }
+.tt-loss-title { font-size: 16px; font-weight: 700; margin: 0 0 8px; }
+.tt-loss-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.tt-loss-table th, .tt-loss-table td { padding: 12px; border-bottom: 1px solid var(--border); text-align: left; }
+.tt-loss-table thead th { font-size: 14px; font-weight: 600; color: var(--text-2); }
+.tt-loss-table tbody th { font-size: 16px; font-weight: 700; }
+.tt-loss-table td { font-size: 16px; }
+.tt-loss-table .tt-r { text-align: right; white-space: nowrap; }
+.tt-loss-table tr:last-child th, .tt-loss-table tr:last-child td { border-bottom: none; }
+.tt-loss-cards { display: none; }
+.tt-loss-card { border-bottom: 1px solid var(--border); padding: 12px 0; }
+.tt-loss-card:last-child { border-bottom: none; }
+.tt-loss-card-year { font-weight: 700; font-size: 16px; margin-bottom: 4px; }
+.tt-loss-card dl { margin: 0; display: grid; gap: 4px; }
+.tt-loss-card dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+.tt-loss-card dt { font-size: 14px; color: var(--text-2); }
+.tt-loss-card dd { margin: 0 0 0 auto; font-size: 16px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .tt-share-empty { height: 28px; border: 1px dashed var(--control); border-radius: 6px; display: flex; align-items: center; padding: 0 12px; color: var(--text-2); font-size: 14px; }
 .tt-barlist { display: grid; gap: 10px; }
 .tt-barlist-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; font-size: 15px; }
@@ -404,6 +429,8 @@ button, input, select { font: inherit; color: inherit; }
 
 /* Snapshot */
 .tt-two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+/* Year Snapshot only: each panel keeps its natural height instead of stretching to its neighbour. */
+.tt-snapshot-cols { align-items: start; }
 .tt-dl { display: grid; gap: 0; }
 .tt-dl-row { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .tt-dl-row:last-child { border-bottom: none; }
@@ -564,6 +591,11 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 @media (max-width: 639.98px) {
+  /* The page names are long ("Vertical Analysis (Year Snapshot)"): give the page menu its own full-width row. */
+  .tt-mobile-page, .tt-mobile-years { flex-basis: 100%; }
+  .tt-mobile-years > .tt-field-label { display: none; }
+  .tt-loss-table-wrap { display: none; }
+  .tt-loss-cards { display: block; }
   body { font-size: 16px; }
   .tt-landing, .tt-wizard { padding: 16px 16px 32px; }
   .tt-landing-top { margin-bottom: 24px; }
@@ -585,6 +617,7 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 @media (max-width: 359.98px) {
+  .tt-mobile-page .tt-select { padding-left: 10px; padding-right: 28px; }
   .tt-toolbar-actions { gap: 8px; }
   .tt-toolbar-actions .tt-btn { padding: 10px 10px; font-size: 14px; }
   .tt-wordmark { font-size: 20px; }

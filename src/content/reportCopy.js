@@ -17,6 +17,10 @@ export const REPORT_COPY = {
   noEarlier: "No earlier selected year to compare.",
   selectAnother: "Select another year to compare changes.",
   smallBase: "Percentage growth is sensitive to a small starting amount.",
+  roundingNote: "Rates are rounded; changes use unrounded values.",
+  sharesCaption: "Shares use positive income sources entered.",
+  sharesCaptionLosses: "Shares use positive income sources entered. Losses are shown separately below.",
+  sharesRounded: "Percentages are rounded and may not total 100%.",
 
   // Exact report context (handoff document 03)
   nrNote: "Form 1040-NR line 9 reports effectively connected income. Line 24 can also include tax on other income, including Schedule NEC amounts. These ratios compare the entered return lines; they are not tax rates on all of your income.",
@@ -32,6 +36,7 @@ export const REPORT_COPY = {
 
   // Print dialog
   printTitle: "Print or save your report",
+  printCleanPdf: "For a clean PDF, choose Save as PDF in your browser's print dialog and turn off Headers and footers.",
   printHelp: "Your browser's print dialog lets you choose a printer or Save as PDF. For a cleaner copy, turn off browser headers and footers if available.",
 };
 

@@ -1,5 +1,5 @@
 # TaxVista (TaxToBook) Master Reference
-**Version 3.0 — 27 November 2026**
+**Version 3.1 — 27 November 2026**
 
 > Read this file before changing TaxToBook code. It is the reference for formulas, labels, data
 > handling and wording. The product restates figures a user copies from a filed Form 1040 or 1040-NR
@@ -114,8 +114,13 @@ net loss on line 7 can differ from Schedule D.
 
 ## 3. Pages and labels
 
-Navigation order: **Overview, Trends, Year Snapshot, Insights, Glossary, About this report**. Overview is the
-default page; initial selection is all entered years; initial snapshot is the newest year.
+Navigation order: **Overview, Horizontal Analysis (Trends), Vertical Analysis (Year Snapshot), Insights,
+Glossary, About this report**. Overview is the default page; initial selection is all entered years; initial
+snapshot is the newest year. The user's accounting names are primary; the plain-English descriptor is
+secondary (`src/content/pages.js`): a second 13px line in the sidebar button, "Name (Descriptor)" in the
+phone menu and cross-links, and the first part of the page subtitle ("Trends · Comparing 2021–2025 · 5
+selected years", "Year Snapshot · 2025 · Form 1040 · Compared with 2024"). Route IDs stay `trends` and
+`snapshot`. "Horizontal/vertical" are analysis terms, not chart orientation.
 
 - Overview: four cards for the newest selected year (Total income, Total tax, Income after total tax,
   Tax / total income) with the comparison year; "Income over time" chart; "By year" table newest first,
@@ -123,11 +128,22 @@ default page; initial selection is all entered years; initial snapshot is the ne
 - Trends: Annualized income change, Annualized change in income after total tax, Change in tax / total
   income (points); income line chart on a numeric year axis (solid green total income, dashed blue income
   after total tax, straight segments, gap note); tax ratios bar chart from zero; 100% stacked
-  income-source bars with the positive-source dollar total, losses and reconciliation listed.
+  income-source bars, each with only its year and "$X positive sources"; caption "Shares use positive
+  income sources entered." (+ " Losses are shown separately below." when a selected year has a loss);
+  "How losses affect total income" (Year · Positive sources · Losses (−lossTotal) · Total income = entered
+  line 9; only years with negative components, ascending; a table ≥640px, stacked cards below);
+  "View source details" table with every source's name, signed amount and exact share; "Percentages are
+  rounded and may not total 100%." Missing-component and mismatch notes stay visible next to their year.
+  Data comes from `compositionSummary()` in `src/utils/compositionText.js` (structured metrics, never
+  parsed sentences).
 - Year Snapshot: year select in the header; four cards; "Income sources entered" bar list (entered zero,
-  losses and "Not entered" shown); "Return figures" with line numbers (values 20px at ≥768px, 18px below,
-  bold tabular right-aligned; labels 16px; references/notes 14px; scoped to `.tt-return-figures`);
+  losses and "Not entered" shown) with the shares caption once and a one-year loss summary; "Return figures"
+  with line numbers (values 20px at ≥768px, 18px below, bold tabular right-aligned; labels 16px;
+  references/notes 14px; scoped to `.tt-return-figures`; AGI − taxable income is "May differ from
+  deductions claimed"); the two panels keep their natural heights (`.tt-snapshot-cols`);
   "Explain these calculations".
+- "Rates are rounded; changes use unrounded values." appears once on Overview, Horizontal Analysis,
+  Vertical Analysis, Insights and in print. Changes are never computed from rounded strings.
 - Every button, link, form control and disclosure control is at least 44×44px (checkbox/radio: its
   clickable label). Do not put text-link buttons inline inside a sentence; give them their own line.
 - Insights: multi-year summary; year cards **newest first**, newest expanded, others collapsed; at most
@@ -135,7 +151,8 @@ default page; initial selection is all entered years; initial snapshot is the ne
 - Glossary: labelled search, category links, "Examples for [year]" bound to the snapshot year.
 - About this report: what the figures show / leave out; disclosures for sample assumptions, how it is
   checked, privacy, who it may help, who built it (author text unchanged).
-- Toolbar: Edit data (opens populated Step 3), Print / Save PDF (scope dialog), Dark theme toggle.
+- Toolbar: Edit data (opens populated Step 3), Print / Save PDF (scope dialog with "For a clean PDF, choose
+  Save as PDF in your browser's print dialog and turn off Headers and footers."), Dark theme toggle.
   Below 1024px: Page select and "Years · N selected" disclosure; the header is not sticky.
 
 Comparison wording (exact templates in `src/utils/deriveReport.js`):
@@ -160,6 +177,14 @@ limitations and sample assumptions. 12 mm margins, no forced paper size (Letter 
 white background in both themes, repeated table headers, year blocks kept together. The document is
 titled `TaxToBook_Financial_Story_<years>` (e.g. `2021-2025`, `2021_2023-2025`) during printing and
 restored afterwards. Saving is done by the browser; nothing is downloaded automatically.
+
+Print details: per-year calculation lines show ratios to two decimals (screen details keep four); a
+year with losses prints one "Losses:" line (positive sources · signed losses with each source · total
+income line 9) plus any missing-data or mismatch note. Section headings travel with their first block
+(Year by year, Definitions); Limitations and the sample-assumptions block are each kept on one page.
+Browser-native Save as PDF (Chromium "Skia/PDF") gives selectable, searchable text; a PDF printed through
+"Microsoft Print To PDF" was observed to contain outlined lettering only (no text). Recommend Save as PDF
+with Headers and footers off. `tests/browser-check.mjs` extracts and searches the PDF text.
 
 ---
 
@@ -230,4 +255,5 @@ When the line map or a sample changes, update the fixture first, regenerate the 
 | v2.1 | November 2026 | Wording rules; "Income After Total Tax"; demos pinned to 2021–2025. |
 | v2.2 | November 2026 | Scores, badges, flags and band words removed; loss-aware composition; disclosures. |
 | v2.2.1–v2.3.1 | November 2026 | Footer, mobile layout, renamed labels, About section, "How it is checked" wording. |
-| **v3.0** | **27 November 2026** | Handoff of 2026-11-27 implemented. Elapsed-year CAGR; one selected-year view model for all trend output and print; Insights newest first; strict parser and validation with persistent warnings; positive-denominator guards; neutral deduction label; full line-9 components (IRA, pensions, taxable Social Security, scholarships) from a verified year/form map; NR treaty/NEC context carried through; 35 corrected fictional samples with visible assumptions; redesigned responsive UI (Overview, Trends, Year Snapshot, Insights, Glossary, About this report); print scope dialog; lazy-loaded report chunk; tests rebuilt on production modules. "Effective Tax Rate" label, income-trend labels and test-count claims removed. |
+| v3.0 | 27 November 2026 | Handoff of 2026-11-27 implemented. Elapsed-year CAGR; one selected-year view model for all trend output and print; Insights newest first; strict parser and validation with persistent warnings; positive-denominator guards; neutral deduction label; full line-9 components (IRA, pensions, taxable Social Security, scholarships) from a verified year/form map; NR treaty/NEC context carried through; 35 corrected fictional samples with visible assumptions; redesigned responsive UI (Overview, Trends, Year Snapshot, Insights, Glossary, About this report); print scope dialog; lazy-loaded report chunk; tests rebuilt on production modules. "Effective Tax Rate" label, income-trend labels and test-count claims removed. |
+| **v3.1** | **27 November 2026** | Presentation polish: Horizontal Analysis (Trends) and Vertical Analysis (Year Snapshot) as primary names with plain-English descriptors; compact "How losses affect total income" summary and "View source details" in place of repeated per-year loss prose; natural-height Snapshot panels; "May differ from deductions claimed"; rounding note; print: two-decimal calculation details, headings kept with their first block, Limitations kept together, clean-PDF help; PDF text extraction checked. No calculation or sample value changed. |

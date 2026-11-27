@@ -20,6 +20,7 @@ import { deriveReport, change, annualizedChange, compareRecords } from "../src/u
 import { percentagePoints, sharePct, sharePctExact, enteredMoney, money } from "../src/utils/format.js";
 import { RETURN_LINE_MAPS, SUPPORTED_TAX_YEARS } from "../src/data/returnLineMap.js";
 import { DEMO_CASES, demoEntries } from "../src/data/demoCases.js";
+import { compositionSummary, compositionPrintLine } from "../src/utils/compositionText.js";
 import { fieldsFor, INCOME_COMPONENT_KEYS } from "../src/data/fields.js";
 import { taxTableTax } from "./reference-tax.js";
 
@@ -282,6 +283,25 @@ section("SAMPLES — supplied IRS Tax Table rows");
     walk(y.calculationAudit);
   }
   ok(used > 0 && missing.length === 0, `${used} Tax Table lookups in the sample audit match a supplied IRS row`, missing.join(", "));
+}
+
+section("COMPOSITION SUMMARY — loss table data comes from structured metrics");
+{
+  const rental = deriveReport(validateEntries(demoEntries("re-investor")).records);
+  const rows = rental.selected.map(compositionSummary).filter((s) => s.hasLoss).map((s) => [s.year, s.positiveTotal, s.signedLoss, s.enteredTotal]);
+  ok(show(rows) === show([[2022, 98600, -8000, 90600], [2023, 101700, -15000, 86700], [2024, 104800, -6000, 98800]]), "rental: exact loss rows (positive, −loss, entered line 9)", show(rows));
+  const w2 = deriveReport(validateEntries(demoEntries("w2-employee")).records);
+  ok(w2.selected.every((r) => !compositionSummary(r).hasLoss), "W-2: no year has a loss row");
+  const mixed = compositionSummary({ year: 2025, formType: "1040", metrics: calculateMetrics(rec(2025, { totalIncome: 47000, wagesTotal: 50000, capitalGains: -2000, otherIncome: -1000 })) });
+  ok(mixed.signedLoss === -3000 && mixed.losses.length === 2 && mixed.losses.map((l) => l.amount).join() === "-2000,-1000", "mixed losses: −$3,000 total, both sources kept with their own amounts");
+  ok(mixed.statusNotes.some((n) => /^Not entered: /.test(n)) && mixed.reconciles, "missing components stay in the status notes; reconciled totals add no difference note");
+  const off = compositionSummary({ year: 2025, formType: "1040", metrics: calculateMetrics(rec(2025, { totalIncome: 60000, wagesTotal: 50000, otherIncome: -5000 })) });
+  ok(off.enteredTotal === 60000 && off.componentSum === 45000 && off.statusNotes.some((n) => /a difference of \$15,000/.test(n)), "mismatch: entered line 9 kept ($60,000), component sum $45,000, difference stated");
+  ok(compositionPrintLine(off) === "Positive sources $50,000 · losses −$5,000 (Additional income from Schedule 1 −$5,000) · total income (line 9) $60,000.", "print line uses entered line 9, never the component sum", compositionPrintLine(off));
+  const negOnly = compositionSummary({ year: 2025, formType: "1040", metrics: calculateMetrics(rec(2025, { totalIncome: -5000, wagesTotal: 0, otherIncome: -5000 })) });
+  ok(!negOnly.compositionAvailable && negOnly.hasLoss && negOnly.positiveTotal === 0, "negative-only: no chartable shares, loss still reported");
+  const none = compositionSummary({ year: 2025, formType: "1040", metrics: calculateMetrics(rec(2025, { totalIncome: 50000 })) });
+  ok(!none.anyEntered && none.statusNotes.length === 0 && compositionPrintLine(none) === null, "no details entered: no loss line and no invented notes");
 }
 
 section("INPUT — signed and nonnegative fields");
