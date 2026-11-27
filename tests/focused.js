@@ -271,6 +271,21 @@ for (const c of DEMO_CASES) {
   ok(has(app.pageText(), "does not establish positive cash flow"), "rental sample distinguishes taxable profit from cash flow");
 }
 
+section("INCOME CHART — final-value labels (shared by Overview, Horizontal Analysis and print)");
+for (const id of ["freelancer", "working-family"]) {
+  const c = DEMO_CASES.find((d) => d.id === id);
+  const latest = c.years.find((y) => y.year === 2025).fields;
+  const want = ["$" + latest.totalIncome.toLocaleString("en-US"), "$" + (latest.totalIncome - latest.totalTax).toLocaleString("en-US")];
+  await app.openSample(id);
+  for (const page of ["overview", "trends"]) {
+    await app.goPage(page);
+    const labels = qa("main .tt-income-chart .tt-end-label").map((t) => t.textContent);
+    ok(labels.length === 2 && labels[0] === want[0] && labels[1] === want[1], `${id} ${page}: both final values labelled (${want.join(", ")})`, labels.join(" | "));
+    if (id === "working-family") ok(qa("main .tt-income-chart .tt-end-connector").length === 2, `${id} ${page}: identical endpoints keep both labels, each joined to its point by a connector`);
+    if (id === "freelancer") ok(qa("main .tt-income-chart .tt-end-connector").length === 0, `${id} ${page}: well-separated endpoints need no connector`);
+  }
+}
+
 section("LOSSES — compact summary, selection scope and data-loss risks");
 {
   await app.openSample("re-investor");

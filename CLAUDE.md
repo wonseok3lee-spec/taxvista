@@ -1,5 +1,5 @@
 # TaxVista (TaxToBook) Master Reference
-**Version 3.2 — 27 November 2026**
+**Version 3.3 — 27 November 2026**
 
 > Read this file before changing TaxToBook code. It is the reference for formulas, labels, data
 > handling and wording. The product restates figures a user copies from a filed Form 1040 or 1040-NR
@@ -22,6 +22,7 @@
 | `src/utils/calculateMetrics.js` | Pure per-year metrics and income composition. |
 | `src/utils/deriveReport.js` | The single view model: selected scope, comparisons, trend, cards, chart rows, snapshot. |
 | `src/utils/format.js` | All money / percent / point formatting. |
+| `src/utils/chartLabels.js` | Pure layout of the income chart's final-value labels: gutter width from the formatted amounts, collision-free vertical placement (≥ 6px between label boxes). |
 | `src/content/reportCopy.js`, `glossary.js`, `pages.js` | Fixed wording, glossary definitions, page list. |
 | `src/data/demoCases.js` | The 35 fictional sample records with visible assumptions. Generated from `tests/fixtures/demo-corrections.json`. |
 | `src/components/*` | Entry flow, dashboard shell, pages, charts, print report. No component computes its own version of a figure. |
@@ -125,6 +126,13 @@ selected years", "Year Snapshot · 2025 · Form 1040 · Compared with 2024"). Ro
 - Overview: four cards for the newest selected year (Total income, Total tax, Income after total tax,
   Tax / total income) with the comparison year; "Income over time" chart; "By year" table newest first,
   exact dollars; "View insights".
+- "Income over time" (one shared `IncomeChart` for Overview, Horizontal Analysis and print): the newest
+  selected year's two values are labelled in a gutter to the right of the plot, sized from the formatted
+  amounts plus padding, so labels never touch lines, markers, gridlines or chart edges. Close or identical
+  values keep both labels ≥ 6px apart (`placeEndLabels`); a displaced label gets a 1px connector to its
+  point. Data positions and the axis scale are never moved. On screen, when the gutter would leave the
+  plot under 320px, the labels become two rows below the plot ("Total income (solid line) · 2025 ·
+  $85,120"). Print always uses the gutter. No sample-specific coordinates.
 - Trends: Annualized income change, Annualized change in income after total tax, Change in tax / total
   income (points); income line chart on a numeric year axis (solid green total income, dashed blue income
   after total tax, straight segments, gap note); tax ratios bar chart from zero; 100% stacked
@@ -272,4 +280,5 @@ When the line map or a sample changes, update the fixture first, regenerate the 
 | v2.2.1–v2.3.1 | November 2026 | Footer, mobile layout, renamed labels, About section, "How it is checked" wording. |
 | v3.0 | 27 November 2026 | Handoff of 2026-11-27 implemented. Elapsed-year CAGR; one selected-year view model for all trend output and print; Insights newest first; strict parser and validation with persistent warnings; positive-denominator guards; neutral deduction label; full line-9 components (IRA, pensions, taxable Social Security, scholarships) from a verified year/form map; NR treaty/NEC context carried through; 35 corrected fictional samples with visible assumptions; redesigned responsive UI (Overview, Trends, Year Snapshot, Insights, Glossary, About this report); print scope dialog; lazy-loaded report chunk; tests rebuilt on production modules. "Effective Tax Rate" label, income-trend labels and test-count claims removed. |
 | v3.1 | 27 November 2026 | Presentation polish: Horizontal Analysis (Trends) and Vertical Analysis (Year Snapshot) as primary names with plain-English descriptors; compact "How losses affect total income" summary and "View source details" in place of repeated per-year loss prose; natural-height Snapshot panels; "May differ from deductions claimed"; rounding note; print: two-decimal calculation details, headings kept with their first block, Limitations kept together, clean-PDF help; PDF text extraction checked. No calculation or sample value changed. |
-| **v3.2** | **27 November 2026** | Design polish: mint TB favicon (versioned URL), dark-mode mint halo behind the wordmark, 130ms hover colour transitions, title "TaxToBook \| Financial Story Report", visible em-dash punctuation replaced, AGI − taxable income explanation aligned with the glossary. No figures or calculations changed. |
+| v3.2 | 27 November 2026 | Design polish: mint TB favicon (versioned URL), dark-mode mint halo behind the wordmark, 130ms hover colour transitions, title "TaxToBook \| Financial Story Report", visible em-dash punctuation replaced, AGI − taxable income explanation aligned with the glossary. No figures or calculations changed. |
+| **v3.3** | **27 November 2026** | Income chart end labels: shared right-hand gutter with collision-free placement and connectors; two compact rows below the plot on narrow screens; regression, jsdom and browser collision checks. No figures or calculations changed. |

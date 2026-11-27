@@ -3,9 +3,12 @@
 // Hovering a chart changes nothing outside the chart. Every chart has a legend that does not rely
 // on color alone and a "View data" table with the exact values.
 
+import { useLayoutEffect, useRef, useState } from "react";
 import {
   LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList, ResponsiveContainer,
+  usePlotArea, useXAxisScale, useYAxisScale,
 } from "recharts";
+import { END_LABEL, gutterWidth, placeEndLabels } from "../utils/chartLabels.js";
 import { DataTable } from "./common.jsx";
 import { money, axisMoney, pct, sharePctExact, yearSpan, DASH } from "../utils/format.js";
 import { shortLabel } from "../data/fields.js";
@@ -34,41 +37,129 @@ function yearTicks(rows) {
   return { ticks: ys, domain: ys.length === 1 ? [ys[0] - 0.5, ys[0] + 0.5] : [ys[0], ys[ys.length - 1]] };
 }
 
+// The two income series. Their final values are labelled in a gutter to the right of the plot
+// (desktop and print) or, when that gutter would leave the plot too narrow, in two compact rows
+// below it. The same component serves Overview, Horizontal Analysis and the printed report.
+const INCOME_SERIES = [
+  { key: "totalIncome", name: "Total income", style: "solid line", color: (p) => p.totalIncome, dash: undefined },
+  { key: "incomeAfterTotalTax", name: "Income after total tax", style: "dashed line", color: (p) => p.afterTax, dash: "7 5" },
+];
+const INCOME_MARGIN = { top: 24, bottom: 8, left: 8 };
+const INCOME_Y_AXIS_WIDTH = 64;
+
+function useMeasuredWidth(enabled) {
+  const ref = useRef(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!enabled || !el) return undefined;
+    const update = () => setWidth(Math.floor(el.getBoundingClientRect().width));
+    update();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [enabled]);
+  return [ref, width];
+}
+
+// The gutter is measured with the page font; measure again once web fonts have loaded.
+function useFontsReady() {
+  const [, setReady] = useState(false);
+  useLayoutEffect(() => {
+    let live = true;
+    if (typeof document !== "undefined" && document.fonts?.ready) document.fonts.ready.then(() => { if (live) setReady(true); });
+    return () => { live = false; };
+  }, []);
+}
+
+/** Final-value labels drawn in the right-hand gutter, outside the plot area. */
+function EndLabels({ items }) {
+  const plot = usePlotArea();
+  const xScale = useXAxisScale();
+  const yScale = useYAxisScale();
+  if (!plot || !xScale || !yScale) return null;
+  const half = END_LABEL.boxHeight / 2;
+  const points = items.map((it) => ({ ...it, px: xScale(it.year), y: yScale(it.value) }))
+    .filter((it) => Number.isFinite(it.px) && Number.isFinite(it.y));
+  const placed = placeEndLabels(points.map((p) => ({ key: p.key, y: p.y })), {
+    top: half + 2, bottom: plot.y + plot.height - half,
+  });
+  const labelX = plot.x + plot.width + END_LABEL.pointGap;
+  return (
+    <g className="tt-end-labels">
+      {points.map((p, i) => {
+        const pos = placed[i];
+        return (
+          <g key={p.key} className="tt-end-label-group" data-series={p.key}>
+            {pos.displaced && (
+              <path className="tt-end-connector" d={`M${p.px + 6},${p.y} L${labelX - 3},${pos.labelY}`}
+                stroke={p.color} strokeWidth={1} fill="none" />
+            )}
+            <text className="tt-end-label" x={labelX} y={pos.labelY} textAnchor="start" dominantBaseline="central"
+              fill={p.color} fontSize={END_LABEL.fontSize} fontWeight={END_LABEL.fontWeight}>{p.text}</text>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
 export function IncomeChart({ rows, palette, missingYears = [], fixedWidth = null, height = 280, showTable = true }) {
   const { ticks, domain } = yearTicks(rows);
   const last = rows[rows.length - 1];
-  const endLabel = (key, color, dy) => function EndLabel(props) {
-    const { x, y, index, value } = props;
-    if (index !== rows.length - 1 || value == null) return null;
-    return <text x={x - 6} y={y + dy} textAnchor="end" fill={color} fontSize={13} fontWeight={600}>{money(value)}</text>;
-  };
+  const items = last ? INCOME_SERIES.filter((s) => last[s.key] != null).map((s) => ({
+    key: s.key, year: last.year, value: last[s.key], text: money(last[s.key]), color: s.color(palette),
+  })) : [];
+  useFontsReady();
+  const gutter = gutterWidth(items.map((it) => it.text));
+  const [ref, measured] = useMeasuredWidth(!fixedWidth);
+  const width = fixedWidth ?? measured;
+  const plotWidth = width - INCOME_MARGIN.left - INCOME_Y_AXIS_WIDTH - gutter;
+  // Print always uses the gutter; on screen the labels move below the plot when it would be too narrow.
+  const compact = !fixedWidth && plotWidth < END_LABEL.minPlotWidth;
+  const margin = { ...INCOME_MARGIN, right: compact || items.length === 0 ? 16 : gutter };
   return (
-    <figure className="tt-chart" aria-label={`Total income and income after total tax, ${yearSpan(ticks)}`}>
-      <Frame fixedWidth={fixedWidth} height={height}>
-        {(w, h) => (
-          <LineChart width={w} height={h} data={rows} margin={{ top: 24, right: 16, bottom: 8, left: 8 }}>
+    <figure className={`tt-chart tt-income-chart${compact ? " is-compact" : ""}`} aria-label={`Total income and income after total tax, ${yearSpan(ticks)}`}>
+      <div ref={ref} className="tt-chart-plot" style={{ height }}>
+        {width > 0 && (
+          <LineChart width={width} height={height} data={rows} margin={margin}>
             <CartesianGrid stroke={palette.grid} vertical={false} />
             <XAxis dataKey="year" type="number" domain={domain} ticks={ticks} allowDecimals={false}
-              tickFormatter={(y) => String(y)} tick={{ fill: palette.axis, fontSize: 13 }} axisLine={{ stroke: palette.grid }} tickLine={false} padding={{ left: 24, right: 24 }} />
-            <YAxis tickFormatter={axisMoney} width={64} tick={{ fill: palette.axis, fontSize: 13 }} axisLine={false} tickLine={false} domain={["auto", "auto"]} />
+              tickFormatter={(y) => String(y)} tick={{ fill: palette.axis, fontSize: 13 }} axisLine={{ stroke: palette.grid }} tickLine={false}
+              padding={{ left: 24, right: compact ? 24 : 16 }} />
+            <YAxis tickFormatter={axisMoney} width={INCOME_Y_AXIS_WIDTH} tick={{ fill: palette.axis, fontSize: 13 }} axisLine={false} tickLine={false} domain={["auto", "auto"]} />
             {!fixedWidth && (
               <Tooltip formatter={(v, name) => [money(v), name]} labelFormatter={(y) => String(y)} {...tooltipStyle(palette)} />
             )}
-            <Line type="linear" dataKey="totalIncome" name="Total income" stroke={palette.totalIncome} strokeWidth={2.5}
-              dot={{ r: 4, fill: palette.totalIncome, strokeWidth: 0 }} isAnimationActive={false} connectNulls={false}>
-              {last && <LabelList dataKey="totalIncome" content={endLabel("totalIncome", palette.totalIncome, -10)} />}
-            </Line>
-            <Line type="linear" dataKey="incomeAfterTotalTax" name="Income after total tax" stroke={palette.afterTax} strokeWidth={2.5}
-              strokeDasharray="7 5" dot={{ r: 4, fill: palette.afterTax, strokeWidth: 0 }} isAnimationActive={false} connectNulls={false}>
-              {last && <LabelList dataKey="incomeAfterTotalTax" content={endLabel("afterTax", palette.afterTax, 20)} />}
-            </Line>
+            {INCOME_SERIES.map((s) => (
+              <Line key={s.key} type="linear" dataKey={s.key} name={s.name} stroke={s.color(palette)} strokeWidth={2.5}
+                strokeDasharray={s.dash} dot={{ r: 4, fill: s.color(palette), strokeWidth: 0 }} isAnimationActive={false} connectNulls={false} />
+            ))}
+            {!compact && items.length > 0 && <EndLabels items={items} />}
           </LineChart>
         )}
-      </Frame>
-      <ul className="tt-legend" aria-label="Legend">
-        <li><span className="tt-swatch-line" style={{ borderTopColor: palette.totalIncome }} aria-hidden="true" />Total income (solid line)</li>
-        <li><span className="tt-swatch-line dashed" style={{ borderTopColor: palette.afterTax }} aria-hidden="true" />Income after total tax (dashed line)</li>
-      </ul>
+      </div>
+      {compact && items.length > 0 ? (
+        <ul className="tt-legend tt-end-rows" aria-label="Legend and latest values">
+          {INCOME_SERIES.map((s) => {
+            const it = items.find((x) => x.key === s.key);
+            return (
+              <li key={s.key} className="tt-end-row" data-series={s.key}>
+                <span className={`tt-swatch-line${s.dash ? " dashed" : ""}`} style={{ borderTopColor: s.color(palette) }} aria-hidden="true" />
+                <span className="tt-end-row-name">{s.name} ({s.style})</span>
+                <span className="tt-end-row-value">{last.year} · <strong>{it ? it.text : DASH}</strong></span>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <ul className="tt-legend" aria-label="Legend">
+          {INCOME_SERIES.map((s) => (
+            <li key={s.key}><span className={`tt-swatch-line${s.dash ? " dashed" : ""}`} style={{ borderTopColor: s.color(palette) }} aria-hidden="true" />{s.name} ({s.style})</li>
+          ))}
+        </ul>
+      )}
       {missingYears.length > 0 && (
         <p className="tt-chart-note">Some years were not entered or are not selected ({missingYears.join(", ")}). Lines connect the years shown; they do not show values for the missing years.</p>
       )}

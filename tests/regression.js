@@ -23,6 +23,7 @@ import { DEMO_CASES, demoEntries } from "../src/data/demoCases.js";
 import { compositionSummary, compositionPrintLine } from "../src/utils/compositionText.js";
 import { fieldsFor, INCOME_COMPONENT_KEYS } from "../src/data/fields.js";
 import { taxTableTax } from "./reference-tax.js";
+import { END_LABEL, gutterWidth, placeEndLabels, textWidth } from "../src/utils/chartLabels.js";
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
 const CASES = fixture("regression-cases.json");
@@ -317,6 +318,41 @@ section("BRAND — title, favicon and visible punctuation");
     .map((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n"));
   const stray = sources.flatMap((s) => s.match(/[^\n]{0,40}\S —(?! \()[^\n]{0,30}/g) ?? []);
   ok(stray.length === 0, "no punctuation em dashes in visible copy (the “—” marker for unavailable values is kept)", stray.slice(0, 3).join(" || "));
+}
+
+section("CHART LABELS — final-value labels never collide (shared IncomeChart layout)");
+{
+  const step = END_LABEL.boxHeight + END_LABEL.gap;
+  const gapOk = (placed) => {
+    const ys = placed.map((p) => p.labelY).sort((a, b) => a - b);
+    return ys.every((y, i) => i === 0 || y - ys[i - 1] >= step - 1e-9);
+  };
+  const same = placeEndLabels([{ key: "a", y: 120 }, { key: "b", y: 120 }], { top: 10, bottom: 230 });
+  ok(gapOk(same) && same.every((p) => p.displaced), "identical endpoints (e.g. $0 total tax): both labels kept, ≥ 6px apart, both marked displaced (connector)", JSON.stringify(same));
+  ok(Math.abs((same[0].labelY + same[1].labelY) / 2 - 120) < 1e-9, "identical endpoints: labels spread evenly around the shared point");
+  const close = placeEndLabels([{ key: "a", y: 100 }, { key: "b", y: 107 }], { top: 10, bottom: 230 });
+  ok(gapOk(close) && close[0].labelY < close[1].labelY, "close endpoints: separated and kept in data order (higher point, higher label)", JSON.stringify(close));
+  const far = placeEndLabels([{ key: "a", y: 40 }, { key: "b", y: 150 }], { top: 10, bottom: 230 });
+  ok(far.every((p) => !p.displaced && p.labelY === p.y), "distant endpoints: each label stays level with its point, no connector");
+  const atTop = placeEndLabels([{ key: "a", y: 2 }, { key: "b", y: 4 }], { top: 10, bottom: 230 });
+  ok(gapOk(atTop) && atTop.every((p) => p.labelY >= 10), "endpoints at the top edge: labels stay inside the chart");
+  const atBottom = placeEndLabels([{ key: "a", y: 229 }, { key: "b", y: 230 }], { top: 10, bottom: 230 });
+  ok(gapOk(atBottom) && atBottom.every((p) => p.labelY <= 230), "endpoints at the bottom edge: labels stay above the axis");
+  let worst = Infinity, outside = 0;
+  let seed = 20261127;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  for (let n = 0; n < 5000; n++) {
+    const items = [{ key: "a", y: 10 + rnd() * 220 }, { key: "b", y: 10 + rnd() * 220 }];
+    if (n % 4 === 0) items[1].y = items[0].y; // identical values
+    const p = placeEndLabels(items, { top: 10, bottom: 230 });
+    worst = Math.min(worst, Math.abs(p[0].labelY - p[1].labelY) - END_LABEL.boxHeight);
+    outside += p.filter((q) => q.labelY < 10 - 1e-9 || q.labelY > 230 + 1e-9).length;
+  }
+  ok(worst >= END_LABEL.gap - 1e-9 && outside === 0, `5,000 seeded endpoint pairs: smallest space between label boxes ${worst.toFixed(2)}px (≥ 6px), none outside the chart`);
+  const texts = ["$85,120", "$67,047", "$9,876,543,210.55", "−$12,345,678.90"];
+  ok(texts.every((t) => gutterWidth([t]) >= textWidth(t) + END_LABEL.pointGap + END_LABEL.edgePadding), "label gutter is sized from the formatted amounts plus padding");
+  ok(gutterWidth(["$9,876,543,210.55"]) > gutterWidth(["$85,120"]), "large amounts widen the gutter");
+  ok(END_LABEL.fontSize >= 13 && END_LABEL.gap >= 6, "label font stays at least 13px; minimum box gap 6px");
 }
 
 section("INPUT — signed and nonnegative fields");

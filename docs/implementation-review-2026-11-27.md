@@ -255,6 +255,43 @@ unchanged). Print in dark theme: no halo, wordmark #246B45, figures unchanged.
 ### Release and live verification
 Commit `a7433a1da5a60b1e8778739a89a47efdb1307dd4` (tag `taxtobook-2026-11-27c`) was served by https://www.taxtobook.com about 20 s after the push. Fresh headless sessions on https://taxtobook.com/ (redirects to www) and https://www.taxtobook.com/, dark and light: 24 of 24 checks passed, no console or HTTP errors. Covered: title, versioned favicon fetched with mint TB on black, dark halo on landing and report header (203×40px, static, pointer events none), toolbar buttons not covered, light mode without halo, nav hover #213029 with 130ms transition, "(left bar)"/"(right bar)", "Tech Employee: Stock Sale Year", unchanged figures, print without halo and with the new punctuation. A real (headed) Chrome window opened at the bare domain showed the mint TB favicon and the new title in its tab. Screenshots: `docs/screenshots/2026-11-27-design/`.
 
+## Income chart end-label collision (27 November 2026, fifth batch)
+
+### Reproduction
+Freelancer / 1099 sample, all five years: the blue "$67,047" label was drawn 6px left of and 20px below
+the 2025 marker, directly on the rising dashed line (Overview at 1440px and 390px, and the print chart
+on PDF page 1). The supplied `report(3).pdf` was not on this machine; the collision was reproduced from
+the production build with Chromium Save as PDF (Letter and A4). Before images:
+`docs/screenshots/2026-11-27-chart-labels/before-*`.
+
+### Change
+- One shared `IncomeChart` (Overview, Horizontal Analysis, printed report). The final values now sit in a
+  gutter to the right of the plot, sized from the formatted amounts (canvas text measurement with the
+  page font, repeated after web fonts load) + 10px before + 8px after. The plot, its gridlines, line
+  segments and markers end before the gutter, so labels cannot touch them.
+- `src/utils/chartLabels.js` `placeEndLabels()`: labels stay level with their points unless their 18px
+  boxes would be closer than 6px; then the group is spread evenly around the points and kept inside the
+  chart. A displaced label gets a 1px connector in its series colour. Data positions and the y-axis scale
+  are unchanged (the x-axis right padding went from 24px to 16px in the gutter layout).
+- On screen, when the gutter would leave the plot under 320px, the labels become two rows below the plot
+  ("Total income (solid line) · 2025 · $85,120"); these rows replace the legend, so the solid/dashed key
+  is still shown. Print always uses the gutter (fixed 660px).
+- Unchanged: printed reports draw the chart only for two or more years (existing rule).
+
+### Checks
+- `tests/regression.js` (CHART LABELS): identical, close, distant and edge-of-chart endpoints; 5,000
+  seeded pairs (a quarter identical): smallest space between label boxes 6.00px, none outside the
+  chart; gutter grows with the amount.
+- `tests/focused.js`: Freelancer and Working Family render both labels with the newest year's exact
+  values on Overview and Horizontal Analysis; identical endpoints have two connectors.
+- `tests/browser-check.mjs`: every sample at 1440px (light and dark), Freelancer and Working Family at
+  1024, 768, 390 and 320px in both themes, Overview and Horizontal Analysis; a single selected year;
+  amounts of $9,876,543,210.55; real 200% browser zoom; print layout of every PDF run. Each label must
+  start ≥ 4px right of the gridlines, line segments and markers, stay inside the SVG and above the x-axis,
+  be ≥ 13px, sit ≥ 6px from the other label box, and have a connector whenever it is moved from its
+  point. Compact rows must show the series, newest year and amount inside the figure. Letter and A4 PDFs
+  are rendered page by page; the end-label amounts are found in the page-1 text.
+
 ## Sample data versus independent recomputation
 
 No discrepancy was found. `tests/review.js` recomputes, from the stated assumptions with

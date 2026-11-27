@@ -414,6 +414,11 @@ button, input, select { font: inherit; color: inherit; }
 .tt-legend li { display: inline-flex; align-items: center; gap: 8px; }
 .tt-swatch-line { width: 28px; height: 0; border-top: 3px solid; display: inline-block; }
 .tt-swatch-line.dashed { border-top-style: dashed; }
+/* Income chart, narrow screens: final values as two rows below the plot (series · year · amount). */
+.tt-end-rows { display: grid; gap: 6px; }
+.tt-end-rows .tt-end-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; font-size: 15px; color: var(--text); }
+.tt-end-row-value { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+.tt-end-row-value strong { font-weight: 700; }
 .tt-swatch { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
 .tt-share-rows { display: grid; gap: 14px; }
 .tt-share-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 4px 12px; align-items: center; }

@@ -23,6 +23,9 @@
 //   • keyboard: skip link first; print dialog opens, traps focus, closes on Escape and restores focus
 //   • print: PDFs in Letter and A4 (page counts), print-media screenshots in both themes
 //   • network: no request carries an entered figure; requests other than the page's own files listed
+//   • "Income over time" final-value labels on every sample (Overview, Horizontal Analysis, print), at
+//     1440–320px in both themes, a single selected year, very large amounts and 200% zoom: labels right
+//     of the plot, inside the chart, ≥ 6px apart, connector when displaced; compact rows on narrow screens
 
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
@@ -303,6 +306,116 @@ for (const theme of ["light", "dark"]) {
   }
 }
 
+// ── "Income over time" final-value labels (shared IncomeChart: Overview, Horizontal Analysis, print) ──
+// Gutter layout: every label lies to the right of the plot (clear of gridlines, line segments and
+// markers), inside the SVG, ≥ 6px from the other label box, level with its point or joined to it by a
+// connector. Compact layout (narrow screens): no in-chart labels; two rows below the plot with series,
+// newest selected year and amount, inside the figure.
+async function incomeCharts(page, sel) {
+  return page.evaluate((sel) => [...document.querySelectorAll(sel)].map((fig) => {
+    const R = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+    const svg = fig.querySelector("svg.recharts-surface");
+    const grid = fig.querySelector(".recharts-cartesian-grid");
+    const ticks = [...fig.querySelectorAll(".recharts-xAxis-tick-labels text")].map((t) => t.textContent.trim()).filter((t) => /^\d{4}$/.test(t));
+    return {
+      compact: fig.classList.contains("is-compact"),
+      fig: R(fig), svg: svg ? R(svg) : null, grid: grid ? R(grid) : null, newestYear: ticks[ticks.length - 1] ?? null,
+      labels: [...fig.querySelectorAll(".tt-end-label")].map((t) => ({ text: t.textContent, series: t.closest("[data-series]").dataset.series, fontSize: parseFloat(getComputedStyle(t).fontSize), connector: !!t.parentNode.querySelector(".tt-end-connector"), ...R(t) })),
+      dots: [...fig.querySelectorAll(".recharts-line-dots")].map((d) => { const c = [...d.querySelectorAll("circle")]; return { all: c.map(R), last: c.length ? R(c[c.length - 1]) : null }; }),
+      lines: [...fig.querySelectorAll(".recharts-line-curve")].map((l) => ({ ...R(l), dash: l.getAttribute("stroke-dasharray") })),
+      rows: [...fig.querySelectorAll(".tt-end-row")].map((r) => ({ text: r.textContent, fontSize: parseFloat(getComputedStyle(r).fontSize), ...R(r) })),
+    };
+  }), sel);
+}
+function checkIncomeCharts(charts, label, expectCompact) {
+  failIf(charts.length === 0, `${label}: no income chart found`);
+  const out = [];
+  for (const c of charts) {
+    const where = `${label} income chart`;
+    const issues = [];
+    if (!c.svg || !c.grid) { failIf(true, `${where}: chart did not render`); continue; }
+    if (expectCompact != null && c.compact !== expectCompact) issues.push(`layout is ${c.compact ? "compact rows" : "gutter labels"}, expected ${expectCompact ? "compact rows" : "gutter labels"}`);
+    const multi = c.dots.some((d) => d.all.length > 1);
+    if (multi && (!c.lines.some((l) => !l.dash) || !c.lines.some((l) => l.dash))) issues.push("solid/dashed distinction missing");
+    if (!multi && c.dots.some((d) => d.all.length !== 1)) issues.push("single year: one marker per series expected");
+    if (c.compact) {
+      if (c.labels.length) issues.push("in-chart labels drawn in compact layout");
+      if (c.rows.length !== 2) issues.push(`${c.rows.length} compact rows`);
+      for (const r of c.rows) {
+        if (!r.text.includes(c.newestYear) || !/\$[\d,]+/.test(r.text)) issues.push(`row lacks newest year/amount: ${r.text}`);
+        if (r.r > c.fig.r + 0.5 || r.l < c.fig.l - 0.5) issues.push(`row overflows the figure: ${r.text}`);
+        if (r.fontSize < 14) issues.push(`row font ${r.fontSize}px`);
+      }
+    } else {
+      if (c.labels.length !== 2) issues.push(`${c.labels.length} end labels`);
+      const rightmost = Math.max(c.grid.r, ...c.lines.map((l) => l.r), ...c.dots.flatMap((d) => d.all.map((x) => x.r)));
+      for (const t of c.labels) {
+        if (t.l < rightmost + 4) issues.push(`${t.text} starts ${(t.l - rightmost).toFixed(1)}px from the plot/lines/markers`);
+        if (t.r > c.svg.r - 2 || t.t < c.svg.t || t.b > c.grid.b + 1) issues.push(`${t.text} outside the chart area`);
+        if (t.fontSize < 13) issues.push(`${t.text} font ${t.fontSize}px`);
+        const dot = c.dots[t.series === "totalIncome" ? 0 : 1]?.last;
+        if (dot) {
+          const off = Math.abs((t.t + t.b) / 2 - (dot.t + dot.b) / 2);
+          if (off > 1.5 && !t.connector) issues.push(`${t.text} is ${off.toFixed(1)}px from its point without a connector`);
+        }
+      }
+      const s = [...c.labels].sort((a, b) => a.t - b.t);
+      for (let i = 1; i < s.length; i++) if (s[i].t - s[i - 1].b < 5.5) issues.push(`labels ${s[i - 1].text} / ${s[i].text} only ${(s[i].t - s[i - 1].b).toFixed(1)}px apart`);
+    }
+    failIf(issues.length > 0, `${where}: ${issues.join("; ")}`);
+    out.push({ label, compact: c.compact, labels: c.labels.map((t) => `${t.text}${t.connector ? " (connector)" : ""}`), rows: c.rows.map((r) => r.text), minLabelGap: c.labels.length === 2 ? Math.round(Math.abs(c.labels[1].t - c.labels[0].t) - c.labels[0].h) : null, issues });
+  }
+  (results.chartLabels ??= []).push(...out);
+}
+async function clearToLatest(page, width) {
+  if (width < 1024) await page.getByRole("button", { name: /^Years · / }).click();
+  await page.getByRole("button", { name: "Clear to latest" }).filter({ visible: true }).first().click();
+  if (width < 1024) await page.getByRole("button", { name: /^Years · / }).click();
+  await page.waitForTimeout(150);
+}
+{
+  const SAMPLE_IDS = ["w2-employee", "working-family", "intl-student", "retiree", "freelancer", "equity-comp", "re-investor"];
+  const runs = [
+    ...SAMPLE_IDS.flatMap((s) => [[s, 1440, "light"], [s, 1440, "dark"]]),
+    ...["freelancer", "working-family"].flatMap((s) => [1024, 768, 390, 320].flatMap((w) => [[s, w, "light"], [s, w, "dark"]])),
+  ];
+  for (const [sample, width, theme] of runs) {
+    const { ctx, page } = await newPage({ width, theme });
+    await openSample(page, sample);
+    const expect = width >= 768 ? false : width <= 390 ? true : null;
+    checkIncomeCharts(await incomeCharts(page, "main figure.tt-income-chart"), `${width}px ${theme} ${sample} overview`, expect);
+    await page.mouse.move(0, 0);
+    if (theme === "light" && (width === 1440 || width === 390)) await page.locator("main figure.tt-income-chart").first().screenshot({ path: path.join(outDir, `chart-${sample}-${width}-${theme}.png`) });
+    await goPage(page, "trends", width);
+    checkIncomeCharts(await incomeCharts(page, "main figure.tt-income-chart"), `${width}px ${theme} ${sample} horizontal analysis`, expect);
+    await ctx.close();
+  }
+  // A single selected year and very large amounts, on screen and in the print layout.
+  for (const width of [1440, 390]) {
+    for (const theme of ["light", "dark"]) {
+      const { ctx, page } = await newPage({ width, theme });
+      await openSample(page, "freelancer");
+      await clearToLatest(page, width);
+      checkIncomeCharts(await incomeCharts(page, "main figure.tt-income-chart"), `${width}px ${theme} freelancer single year`, width <= 390);
+      await page.mouse.move(0, 0);
+      if (theme === "light") await page.locator("main figure.tt-income-chart").first().screenshot({ path: path.join(outDir, `chart-single-year-${width}.png`) });
+      await page.emulateMedia({ media: "print" });
+      // The printed report draws the chart only for two or more years (its table carries the single year).
+      const printCharts = (await incomeCharts(page, ".tt-report figure.tt-income-chart")).length;
+      (results.chartLabels ??= []).push({ label: `print ${theme} freelancer single year`, printCharts });
+      failIf(printCharts !== 0, `print ${theme} single year: ${printCharts} income charts (none expected)`);
+      await page.emulateMedia({ media: "screen" });
+      await enterCase(page, LONG_CASE);
+      checkIncomeCharts(await incomeCharts(page, "main figure.tt-income-chart"), `${width}px ${theme} long amounts`, width <= 390);
+      await page.mouse.move(0, 0);
+      if (theme === "light") await page.locator("main figure.tt-income-chart").first().screenshot({ path: path.join(outDir, `chart-long-${width}.png`) });
+      await page.emulateMedia({ media: "print" });
+      checkIncomeCharts(await incomeCharts(page, ".tt-report figure.tt-income-chart"), `print ${theme} long amounts`, false);
+      await ctx.close();
+    }
+  }
+}
+
 // Full-page capture under browser zoom. Playwright crops zoomed pages (it clips in CSS pixels while the
 // page renders at 2x), so the DevTools protocol is used with a clip in unzoomed units.
 async function zoomShot(page, file) {
@@ -337,7 +450,7 @@ async function zoomShot(page, file) {
     const landing = await measure(page);
     results.zoom.pages.push({ page: "landing", overflow: landing.overflow, smallTargets: landing.smallTargets.length });
     failIf(landing.overflow > 0 || landing.smallTargets.length > 0, `zoom 200% landing: overflow ${landing.overflow}, small targets ${landing.smallTargets.join("; ")}`);
-    for (const [name, open] of [["w2-employee", () => openSample(page, "w2-employee")], ["long", () => enterCase(page, LONG_CASE)]]) {
+    for (const [name, open] of [["w2-employee", () => openSample(page, "w2-employee")], ["freelancer", () => openSample(page, "freelancer")], ["long", () => enterCase(page, LONG_CASE)]]) {
       await open();
       for (const id of Object.keys(PAGES)) {
         await goPage(page, id, w);
@@ -349,6 +462,8 @@ async function zoomShot(page, file) {
         if (id === "snapshot") {
           checkPanel(await panel(page), `zoom 200% ${name}`, w);
         }
+        if (id === "overview" || id === "trends") checkIncomeCharts(await incomeCharts(page, "main figure.tt-income-chart"), `zoom 200% ${name} ${id}`, null);
+        if (id === "overview" && name === "freelancer") await zoomShot(page, path.join(outDir, `zoom200-freelancer-overview.png`));
         if (id === "insights" || id === "snapshot") await zoomShot(page, path.join(outDir, `zoom200-${name}-${id}.png`));
       }
     }
@@ -398,6 +513,8 @@ const PDF_RUNS = [
   { theme: "light", sample: "re-investor", formats: ["Letter", "A4"] },
   { theme: "dark", sample: "re-investor", formats: ["Letter", "A4"] },
   { theme: "light", sample: "equity-comp", formats: ["Letter"] },
+  { theme: "light", sample: "freelancer", formats: ["Letter", "A4"], chartText: ["$85,120", "$67,047"] },
+  { theme: "dark", sample: "working-family", formats: ["Letter"], chartText: ["$36,150"] },
 ];
 const PDF_MUST_CONTAIN = ["Financial Story Report", "Figures by year", "Year by year, newest first", "Rates are rounded; changes use unrounded values.", "Limitations", "Sample assumptions"];
 for (const run of PDF_RUNS) {
@@ -407,6 +524,8 @@ for (const run of PDF_RUNS) {
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await page.screenshot({ path: path.join(outDir, `print-media-${run.sample}-${run.theme}.png`), fullPage: true });
   failIf(!/rgb\(255, 255, 255\)/.test(bg), `${run.theme} print background is ${bg}`);
+  checkIncomeCharts(await incomeCharts(page, ".tt-report figure.tt-income-chart"), `print ${run.sample} ${run.theme}`, false);
+  await page.locator(".tt-report .pr-chart").first().screenshot({ path: path.join(outDir, `print-chart-${run.sample}-${run.theme}.png`) });
   for (const format of run.formats) {
     const name = `report-${run.sample}-${run.theme}-${format}`;
     const file = path.join(outDir, `${name}.pdf`);
@@ -423,6 +542,12 @@ for (const run of PDF_RUNS) {
       failIf(ink.some((x) => x < 0.002), `${name}: a PDF page is (nearly) empty: ${ink.join(", ")}`);
       failIf(text.some((t) => t.length < 200), `${name}: a page has little or no extractable text: ${text.map((t) => t.length).join(", ")}`);
       failIf(missing.length > 0, `${name}: text not found in the PDF: ${missing.join(" | ")}`);
+      if (run.chartText) {
+        const p1 = text[0].replace(/\s+/g, " ");
+        const absent = run.chartText.filter((t) => !p1.includes(t));
+        entry.chartLabelsOnPage1 = run.chartText;
+        failIf(absent.length > 0, `${name}: chart end labels not found on PDF page 1: ${absent.join(" | ")}`);
+      }
       if (run.sample === "re-investor") {
         const need = ["Losses: Positive sources $101,700 · losses −$15,000", "total income (line 9) $86,700"];
         const lost = need.filter((t) => !all.replace(/\s+/g, " ").includes(t));
