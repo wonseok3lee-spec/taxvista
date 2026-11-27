@@ -1,5 +1,5 @@
 # TaxVista (TaxToBook) Master Reference
-**Version 3.1 — 27 November 2026**
+**Version 3.2 — 27 November 2026**
 
 > Read this file before changing TaxToBook code. It is the reference for formulas, labels, data
 > handling and wording. The product restates figures a user copies from a filed Form 1040 or 1040-NR
@@ -155,6 +155,21 @@ selected years", "Year Snapshot · 2025 · Form 1040 · Compared with 2024"). Ro
   Save as PDF in your browser's print dialog and turn off Headers and footers."), Dark theme toggle.
   Below 1024px: Page select and "Years · N selected" disclosure; the header is not sticky.
 
+Brand and polish:
+- Palette: light brand green #246B45; dark mint #8BD4A8, page #101815, cards/header #17221D, selected/hover
+  #213029, borders #3A5143. Chart blue and amber stay distinct from the brand greens.
+- Wordmark: serif "TAX to BOOK", forest green (light) / mint (dark). In dark mode only, one static mint halo
+  sits behind it (`.tt-wordmark::before`: wordmark width + 24px, 40px tall, rgba(139, 212, 168, 0.15),
+  blur 16px, pointer-events none, z-index −1 inside an isolated wordmark); never in print.
+- Favicon `public/favicon.svg`: black rounded square, Georgia "TB" in #8BD4A8; the link in `index.html`
+  carries a version query (`?v=…`) — change it whenever the icon changes.
+- Browser-tab title: "TaxToBook | Financial Story Report" (print temporarily uses the PDF file name).
+- Hover on secondary buttons and navigation uses --surface-2 (#EEF4F0 / #213029) with a 130ms colour
+  transition; no movement or scaling; reduced motion removes transitions.
+- Visible copy uses no punctuation em dashes (colons, commas, middle dots or parentheses instead). The "—"
+  that marks an unavailable value next to its reason is not punctuation and stays. Minus signs, year ranges
+  (2021–2025) and form names are unchanged.
+
 Comparison wording (exact templates in `src/utils/deriveReport.js`):
 - `Total income increased/decreased {$} ({%}) from {year}.` — no percentage from a zero/negative start.
 - `Total tax was {x.xx}% of total income, compared with {y.yy}% in {year}; the change was {±p.pp} percentage points.`
@@ -256,4 +271,5 @@ When the line map or a sample changes, update the fixture first, regenerate the 
 | v2.2 | November 2026 | Scores, badges, flags and band words removed; loss-aware composition; disclosures. |
 | v2.2.1–v2.3.1 | November 2026 | Footer, mobile layout, renamed labels, About section, "How it is checked" wording. |
 | v3.0 | 27 November 2026 | Handoff of 2026-11-27 implemented. Elapsed-year CAGR; one selected-year view model for all trend output and print; Insights newest first; strict parser and validation with persistent warnings; positive-denominator guards; neutral deduction label; full line-9 components (IRA, pensions, taxable Social Security, scholarships) from a verified year/form map; NR treaty/NEC context carried through; 35 corrected fictional samples with visible assumptions; redesigned responsive UI (Overview, Trends, Year Snapshot, Insights, Glossary, About this report); print scope dialog; lazy-loaded report chunk; tests rebuilt on production modules. "Effective Tax Rate" label, income-trend labels and test-count claims removed. |
-| **v3.1** | **27 November 2026** | Presentation polish: Horizontal Analysis (Trends) and Vertical Analysis (Year Snapshot) as primary names with plain-English descriptors; compact "How losses affect total income" summary and "View source details" in place of repeated per-year loss prose; natural-height Snapshot panels; "May differ from deductions claimed"; rounding note; print: two-decimal calculation details, headings kept with their first block, Limitations kept together, clean-PDF help; PDF text extraction checked. No calculation or sample value changed. |
+| v3.1 | 27 November 2026 | Presentation polish: Horizontal Analysis (Trends) and Vertical Analysis (Year Snapshot) as primary names with plain-English descriptors; compact "How losses affect total income" summary and "View source details" in place of repeated per-year loss prose; natural-height Snapshot panels; "May differ from deductions claimed"; rounding note; print: two-decimal calculation details, headings kept with their first block, Limitations kept together, clean-PDF help; PDF text extraction checked. No calculation or sample value changed. |
+| **v3.2** | **27 November 2026** | Design polish: mint TB favicon (versioned URL), dark-mode mint halo behind the wordmark, 130ms hover colour transitions, title "TaxToBook \| Financial Story Report", visible em-dash punctuation replaced, AGI − taxable income explanation aligned with the glossary. No figures or calculations changed. |

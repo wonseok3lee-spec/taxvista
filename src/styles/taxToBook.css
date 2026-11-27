@@ -112,6 +112,9 @@ button, input, select { font: inherit; color: inherit; }
   text-decoration: none;
 }
 .tt-btn:hover { background: var(--surface-2); }
+.tt-btn, .tt-nav-item, .tt-btn-link, .tt-row-btn, .tt-year-toggle, .tt-disclosure-btn, .tt-disclosure > summary, .tt-check {
+  transition: background-color 130ms ease, color 130ms ease, border-color 130ms ease;
+}
 .tt-btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .tt-btn-primary:hover { background: var(--accent); filter: brightness(0.92); }
 .tt-btn[disabled] { cursor: not-allowed; opacity: 0.55; filter: none; }
@@ -188,6 +191,24 @@ button, input, select { font: inherit; color: inherit; }
   white-space: nowrap;
 }
 .tt-wordmark small { font-size: 0.8em; font-weight: 400; }
+/* Dark mode only: one soft, static mint halo behind the wordmark. A separate decorative layer —
+   it takes no space, ignores the pointer and sits behind the lettering, which stays crisp. */
+.tt-wordmark { position: relative; display: inline-block; isolation: isolate; }
+[data-theme="dark"] .tt-wordmark::before {
+  content: "";
+  position: absolute;
+  left: -12px;
+  right: -12px;
+  top: 50%;
+  height: 40px;
+  transform: translateY(-50%);
+  border-radius: 50%;
+  /* Started at 0.12 / 18px; nudged after screenshots so it stays visible on the #17221D report header. */
+  background: rgba(139, 212, 168, 0.15);
+  filter: blur(16px);
+  z-index: -1;
+  pointer-events: none;
+}
 
 .tt-landing {
   max-width: 1080px;
@@ -648,7 +669,8 @@ button, input, select { font: inherit; color: inherit; }
   .tt-report h3 { font-size: 12pt; margin: 0 0 4pt; break-after: avoid; }
   .tt-report p, .tt-report li { margin: 0 0 4pt; }
   .tt-report .pr-muted { color: #444444; }
-  .tt-report .pr-wordmark { font-family: Georgia, serif; font-weight: 700; font-size: 12pt; color: #1E5A3A; }
+  .tt-report .pr-wordmark { font-family: Georgia, serif; font-weight: 700; font-size: 12pt; color: #246B45; }
+  .tt-wordmark::before { content: none !important; display: none !important; }
   .tt-report .pr-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6pt; margin: 8pt 0; }
   .tt-report .pr-kpi { border: 0.75pt solid #BBBBBB; border-radius: 4pt; padding: 6pt 8pt; break-inside: avoid; }
   .tt-report .pr-kpi-label { font-size: 9pt; color: #444444; }

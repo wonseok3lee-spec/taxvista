@@ -64,9 +64,9 @@ ok(qa(".tt-nav button")[1].textContent.replace(/\s+/g, " ").includes("Horizontal
 ok(q('.tt-nav button[aria-current="page"]') != null, "active page is marked with aria-current");
 const pr = pages.print;
 ok(has(pr, "Financial Story Report") && has(pr, "Selected years: 2021, 2022, 2023, 2024, 2025"), "print report: title and scope");
-ok(ascending(firstIndex(pr, ["2025 · Form 1040 —", "2024 · Form 1040 —", "2023 · Form 1040 —", "2022 · Form 1040 —", "2021 · Form 1040 —"])), "print yearly analyses newest first");
+ok(ascending(firstIndex(pr, ["2025 · Form 1040 · Compared", "2024 · Form 1040 · Compared", "2023 · Form 1040 · Compared", "2022 · Form 1040 · Compared", "2021 · Form 1040 · No earlier"])), "print yearly analyses newest first");
 ok(has(pr, "Total income increased $4,040 (6.6%) from 2023."), "print includes collapsed years' sentences (collapse state has no effect)");
-ok(has(pr, "Examples use 2025, the newest year in this report.") && has(pr, "Sample assumptions — W-2 Employee"), "print glossary example year and sample assumptions");
+ok(has(pr, "Examples use 2025, the newest year in this report.") && has(pr, "Sample assumptions: W-2 Employee"), "print glossary example year and sample assumptions");
 
 section("INSIGHTS — expand / collapse with keyboard-operable buttons");
 {
@@ -224,7 +224,7 @@ section("TYPED — Form 1040-NR context survives edit, analysis and print");
   await app.goPage("snapshot");
   const sn = app.pageText();
   ok(has(sn, "Total effectively connected income") && has(sn, "Form 1040-NR line 9 reports effectively connected income."), "NR label and NR note on Snapshot");
-  ok(has(sn, "Treaty-exempt income (line 1k): $10,000 — not part of line 9") && has(sn, "$43,000") && has(sn, "14.0%"), "treaty and NEC amounts shown as context; line 9 − line 24 = $43,000; 14.0%", sn.slice(0, 800));
+  ok(has(sn, "Treaty-exempt income (line 1k): $10,000, not part of line 9") && has(sn, "$43,000") && has(sn, "14.0%"), "treaty and NEC amounts shown as context; line 9 − line 24 = $43,000; 14.0%", sn.slice(0, 800));
   ok(has(textOf(q(".tt-report")), "Treaty-exempt income (not part of line 9): $10,000") && has(textOf(q(".tt-report")), "(included in line 24): $1,000"), "NR context in print");
   await click(button("Edit data"));
   await waitFor("#tt-step-title");
@@ -250,7 +250,7 @@ for (const c of DEMO_CASES) {
   const latest = c.years.find((y) => y.year === 2025).fields;
   ok(has(p.overview, "$" + latest.totalIncome.toLocaleString("en-US")) && has(p.overview, "$" + latest.totalTax.toLocaleString("en-US")), `${c.id}: 2025 total income and line 24 rendered exactly`);
   ok(has(p.about, c.note) && has(p.print, c.note), `${c.id}: sample assumptions visible in About and print`);
-  ok(c.years.every((y) => has(p.print, `${y.year} · Form ${y.formType} —`)), `${c.id}: print covers 2021–2025`);
+  ok(c.years.every((y) => has(p.print, `${y.year} · Form ${y.formType} · `)), `${c.id}: print covers 2021–2025`);
 }
 {
   await app.openSample("intl-student");
@@ -288,7 +288,7 @@ section("LOSSES — compact summary, selection scope and data-loss risks");
   await click(q("#tt-year-2023"));
   t = app.pageText();
   ok(!has(t, "2023 | $101,700") && has(t, "2022 | $98,600 | −$8,000 | $90,600 |") && has(t, "2024 | $104,800 | −$6,000 | $98,800 |"), "deselecting 2023 removes its loss row");
-  ok(!has(textOf(q(".tt-report")), "2023 · Form 1040 —") && has(textOf(q(".tt-report")), "Losses: Positive sources $98,600 · losses −$8,000 (Additional income from Schedule 1 −$8,000) · total income (line 9) $90,600."), "selected-scope print drops 2023 and keeps the compact loss summary");
+  ok(!has(textOf(q(".tt-report")), "2023 · Form 1040 · Compared") && has(textOf(q(".tt-report")), "Losses: Positive sources $98,600 · losses −$8,000 (Additional income from Schedule 1 −$8,000) · total income (line 9) $90,600."), "selected-scope print drops 2023 and keeps the compact loss summary");
   await app.goPage("snapshot");
   await setSelect(q("#tt-snapshot-year"), "2023");
   ok(has(app.pageText(), "Year Snapshot · 2023 · Form 1040") && has(app.pageText(), "2023 | $101,700 | −$15,000 | $86,700 |"), "Vertical Analysis stays independent of the selection (2023 still available)");
@@ -296,7 +296,7 @@ section("LOSSES — compact summary, selection scope and data-loss risks");
   const pr = textOf(q(".tt-report"));
   ok(has(pr, "Rates are rounded; changes use unrounded values.") && pr.split("Rates are rounded; changes use unrounded values.").length === 2, "print carries the rounding note once");
   ok(has(pr, "Calculation: $16,265 ÷ $112,900 = 14.41% of total income; ÷ taxable income $97,150 = 16.74%") && !/= \d+\.\d{4}%/.test(pr), "print calculation details use two decimals");
-  ok(pr.indexOf("Sample assumptions — W-2 income and rental activity") > pr.indexOf("Limitations"), "sample assumptions have their own heading inside Limitations");
+  ok(pr.indexOf("Sample assumptions: W-2 income and rental activity") > pr.indexOf("Limitations"), "sample assumptions have their own heading inside Limitations");
   await click(button("Print / Save PDF"));
   ok(has(textOf(q('[role="dialog"]')), "For a clean PDF, choose Save as PDF in your browser's print dialog and turn off Headers and footers."), "print dialog: clean-PDF help");
   await key(q('[role="dialog"]'), "Escape");

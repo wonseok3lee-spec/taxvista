@@ -234,7 +234,9 @@ section("SAMPLES — all 35 records equal demo-corrections.json and reconcile");
   let n = 0;
   for (const c of DEMOS.cases) {
     const mine = DEMO_CASES.find((d) => d.id === c.id);
-    ok(!!mine && mine.label === c.label, `${c.id}: present, label "${c.label}"`);
+    // Display labels use a colon where the supplied fixture has an em dash (punctuation only).
+    const displayLabel = c.label.replace(" — ", ": ");
+    ok(!!mine && mine.label === displayLabel, `${c.id}: present, label "${displayLabel}"`);
     for (const y of c.years) {
       n++;
       const my = mine?.years.find((x) => x.year === y.year);
@@ -302,6 +304,19 @@ section("COMPOSITION SUMMARY — loss table data comes from structured metrics")
   ok(!negOnly.compositionAvailable && negOnly.hasLoss && negOnly.positiveTotal === 0, "negative-only: no chartable shares, loss still reported");
   const none = compositionSummary({ year: 2025, formType: "1040", metrics: calculateMetrics(rec(2025, { totalIncome: 50000 })) });
   ok(!none.anyEntered && none.statusNotes.length === 0 && compositionPrintLine(none) === null, "no details entered: no loss line and no invented notes");
+}
+
+section("BRAND — title, favicon and visible punctuation");
+{
+  const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const svg = readFileSync(new URL("../public/favicon.svg", import.meta.url), "utf8");
+  ok(/<title>TaxToBook \| Financial Story Report<\/title>/.test(html), "browser-tab title “TaxToBook | Financial Story Report”");
+  ok(/href="\/favicon\.svg\?v=[\w-]+"/.test(html), "favicon URL is versioned");
+  ok(/fill="#8BD4A8"[^>]*>TB</.test(svg) && /fill="#0a0c0f"/.test(svg) && !/#c8f135/i.test(svg), "favicon: same black square and TB letterforms, letters mint #8BD4A8");
+  const sources = ["components/charts.jsx", "components/Pages.jsx", "components/ReportPrint.jsx", "components/Dashboard.jsx", "components/Entry.jsx", "content/reportCopy.js", "content/glossary.js", "data/demoCases.js", "utils/deriveReport.js", "utils/compositionText.js"]
+    .map((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n"));
+  const stray = sources.flatMap((s) => s.match(/[^\n]{0,40}\S —(?! \()[^\n]{0,30}/g) ?? []);
+  ok(stray.length === 0, "no punctuation em dashes in visible copy (the “—” marker for unavailable values is kept)", stray.slice(0, 3).join(" || "));
 }
 
 section("INPUT — signed and nonnegative fields");

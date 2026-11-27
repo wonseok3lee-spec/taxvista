@@ -221,6 +221,37 @@ later. Live check in fresh headless Chromium sessions — 65 of 65 checks passed
 Screenshots: `docs/screenshots/2026-11-27-polish/`. Not checked: Safari, Firefox, a screen reader, and
 the operating-system print dialog itself (the PDFs were produced by Chromium's print-to-PDF engine).
 
+## Design polish (27 November 2026, fourth batch)
+
+### Changes
+- Favicon: same black square and Georgia "TB"; letters changed from lime #c8f135 to mint #8BD4A8;
+  `index.html` links `/favicon.svg?v=20261127-mint` so browsers fetch the new icon. The project has only this
+  SVG favicon (no .ico/.png sizes exist); it was rendered at 16×16 and 32×32 and TB stays recognizable.
+- Dark-mode halo behind the "TAX to BOOK" wordmark on the landing page, entry steps and report header: a
+  `::before` layer, wordmark width + 24px × 40px, mint, blurred, static, behind the text, pointer events off,
+  no layout change. Started at rgba(139, 212, 168, 0.12) / 18px; after screenshots it was nudged to 0.15 /
+  16px so it stays visible on the #17221D report header while remaining quieter than the primary button and
+  page heading. Not shown in light mode or in print.
+- Interaction: 130ms background/colour/border transitions on buttons, navigation, links and disclosures;
+  hover colours unchanged (#EEF4F0 / #213029); active navigation keeps its green left border and bold text;
+  focus rings unchanged; reduced motion removes the transitions.
+- Title "TaxToBook | Financial Story Report". Visible em dashes replaced: "Tech Employee: Stock Sale Year",
+  "Nonresident to resident: assumed filing transition", "Sample assumptions: …", "2025 · Form 1040 · Compared
+  with 2024" (print), "(left bar)" / "(right bar)", and ", not part of line 9" / ", already included in line 24".
+  The "—" marker for unavailable values is kept. The supplied fixture keeps its original labels; the
+  regression test compares them with the dash normalized.
+- The "Explain these calculations" note on AGI − taxable income now matches the glossary/PDF definition and
+  the helper "May differ from deductions claimed".
+- Print wordmark uses the brand green #246B45.
+
+### Checks (local build)
+regression 293, synthetic 399, sample review 232 (35 records unchanged), fuzz all passed, focused 146; lint
+and build clean; `browser-check.mjs` all passed (layout at five widths × two themes, targets, contrast
+5.52:1 light / 7.36:1 dark minimum, panels, real 200% zoom, five PDFs with white margins and searchable text).
+Halo geometry measured: 1440px 203×40 for a 179px wordmark, 390px 176×40 for 152px; pointer events none;
+toolbar buttons still receive clicks at their centres; hover changes colour only (button rectangle
+unchanged). Print in dark theme: no halo, wordmark #246B45, figures unchanged.
+
 ## Sample data versus independent recomputation
 
 No discrepancy was found. `tests/review.js` recomputes, from the stated assumptions with

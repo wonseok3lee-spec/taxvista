@@ -392,7 +392,7 @@ export const DEMO_CASES = [
   },
   {
     "id": "intl-student",
-    "label": "Nonresident to resident — assumed filing transition",
+    "label": "Nonresident to resident: assumed filing transition",
     "summary": "Form 1040-NR for 2021–2023 and Form 1040 for 2024–2025, under an assumed filing status.",
     "note": "Filing status is assumed: Form 1040-NR in 2021–2023 and Form 1040 in 2024–2025. The NR years contain taxable wages only, with no treaty benefit, deduction or NEC tax. Residency is not determined by this tool.",
     "assumptions": [
@@ -964,7 +964,7 @@ export const DEMO_CASES = [
   },
   {
     "id": "equity-comp",
-    "label": "Tech Employee — Stock Sale Year",
+    "label": "Tech Employee: Stock Sale Year",
     "summary": "Wages with a large long-term capital gain in 2023.",
     "note": "Single filer with qualified dividends and long-term gains. Wages include employment compensation; gains use adjusted basis. The 2023 total tax includes $794 of Net Investment Income Tax.",
     "assumptions": [

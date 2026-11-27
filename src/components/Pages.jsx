@@ -71,8 +71,8 @@ function NrContext({ record }) {
   const t = record.values.treatyExempt, n = record.values.necTax;
   return (
     <p className="tt-note">
-      Treaty-exempt income (line {lineFor(record.year, record.formType, "treatyExempt")}): {enteredMoney(t)} — not part of line 9.{" "}
-      Tax on income not effectively connected (line 23a): {enteredMoney(n)} — already included in line 24.
+      Treaty-exempt income (line {lineFor(record.year, record.formType, "treatyExempt")}): {enteredMoney(t)}, not part of line 9.{" "}
+      Tax on income not effectively connected (line 23a): {enteredMoney(n)}, already included in line 24.
     </p>
   );
 }
@@ -300,7 +300,7 @@ export function CalculationDetails({ record, label = "Explain these calculations
         {lines.map(([k, val]) => <div className="tt-dl-row" key={k}><dt>{k}</dt><dd style={{ whiteSpace: "normal" }}>{val}</dd></div>)}
       </dl>
       <p className="tt-note" style={{ marginTop: 8 }}>
-        AGI − taxable income is a difference between two lines. It is not the same as the deductions claimed: the QBI deduction, Schedule 1-A deductions and the zero floor on taxable income also affect it.
+        AGI − taxable income is the numerical difference between AGI and taxable income, so it may differ from deductions claimed. It reflects deductions after AGI only to the extent they reduce taxable income and does not include adjustments before AGI. The zero floor for taxable income means this difference can be smaller than deductions claimed.
       </p>
     </Disclosure>
   );

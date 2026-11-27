@@ -118,8 +118,8 @@ export function TaxRatioChart({ rows, records, palette, fixedWidth = null, heigh
         )}
       </Frame>
       <ul className="tt-legend" aria-label="Legend">
-        <li><span className="tt-swatch" style={{ background: palette.taxToIncome }} aria-hidden="true" />Total tax / total income (line 24 ÷ line 9) — left bar</li>
-        <li><span className="tt-swatch" style={{ background: palette.taxToTaxable }} aria-hidden="true" />Total tax / taxable income (line 24 ÷ line 15) — right bar</li>
+        <li><span className="tt-swatch" style={{ background: palette.taxToIncome }} aria-hidden="true" />Total tax / total income (line 24 ÷ line 9) (left bar)</li>
+        <li><span className="tt-swatch" style={{ background: palette.taxToTaxable }} aria-hidden="true" />Total tax / taxable income (line 24 ÷ line 15) (right bar)</li>
       </ul>
       {unavailable.length > 0 && <p className="tt-chart-note">No bar is drawn where a ratio is unavailable: {unavailable.join("; ")}</p>}
       {showTable && (

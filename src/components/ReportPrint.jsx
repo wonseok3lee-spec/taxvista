@@ -117,7 +117,7 @@ export default function ReportPrint({ report, scope, sampleId, generatedOn }) {
           const sum = compositionSummary(r);
           return (
             <div className="pr-year" key={card.year}>
-              <h3>{card.year} · Form {card.formType} — {card.caption}</h3>
+              <h3>{card.year} · Form {card.formType} · {card.caption}</h3>
               <p>Total income {money(r.values.totalIncome)} · Total tax {money(r.values.totalTax)} · Tax / total income {ratio(r, "taxToIncome")}</p>
               {card.sentences.map((s, i) => <p key={i}>{s}</p>)}
               {card.basisNote && <p className="pr-note">{card.basisNote}</p>}
@@ -185,7 +185,7 @@ export default function ReportPrint({ report, scope, sampleId, generatedOn }) {
         <p>{DISCLOSURES.tool} {DISCLOSURES.accuracy}</p>
         {sample && (
           <div className="pr-keep">
-            <h3>Sample assumptions — {sample.label}</h3>
+            <h3>Sample assumptions: {sample.label}</h3>
             <p>{sample.note}</p>
             <ul className="tt-bullets">{sample.assumptions.map((a, i) => <li key={i}>{a}</li>)}</ul>
           </div>
