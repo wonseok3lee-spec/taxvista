@@ -252,6 +252,9 @@ Halo geometry measured: 1440px 203×40 for a 179px wordmark, 390px 176×40 for 1
 toolbar buttons still receive clicks at their centres; hover changes colour only (button rectangle
 unchanged). Print in dark theme: no halo, wordmark #246B45, figures unchanged.
 
+### Release and live verification
+Commit `a7433a1da5a60b1e8778739a89a47efdb1307dd4` (tag `taxtobook-2026-11-27c`) was served by https://www.taxtobook.com about 20 s after the push. Fresh headless sessions on https://taxtobook.com/ (redirects to www) and https://www.taxtobook.com/, dark and light: 24 of 24 checks passed, no console or HTTP errors. Covered: title, versioned favicon fetched with mint TB on black, dark halo on landing and report header (203×40px, static, pointer events none), toolbar buttons not covered, light mode without halo, nav hover #213029 with 130ms transition, "(left bar)"/"(right bar)", "Tech Employee: Stock Sale Year", unchanged figures, print without halo and with the new punctuation. A real (headed) Chrome window opened at the bare domain showed the mint TB favicon and the new title in its tab. Screenshots: `docs/screenshots/2026-11-27-design/`.
+
 ## Sample data versus independent recomputation
 
 No discrepancy was found. `tests/review.js` recomputes, from the stated assumptions with
