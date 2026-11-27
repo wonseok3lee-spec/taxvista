@@ -1,412 +1,283 @@
 #!/usr/bin/env node
-// tests/focused.js — focused checks against the PRODUCTION code:
-//   • src/utils/calculateMetrics.js called directly, and
-//   • the real component rendered headlessly (tests/render-harness.js): figures are typed into the
-//     wizard or a demo is loaded, and the visible text of each tab and the print report is checked.
-// tests/app-mirror.js is not used for any assertion here.
+// tests/focused.js — checks against the REAL app rendered headlessly (tests/render-harness.js):
+// samples are opened or figures are typed into the entry flow, then the visible text of every page and
+// of the print report is checked against the acceptance criteria of the 2026-11-27 handoff.
 //
 //   node tests/focused.js        exit code 1 if any check fails
 //
-// Cases: (1) positive income with $0 total tax, (2) negative AGI with zero taxable income,
-// (3) zero taxable income with positive total tax, (4) wages plus small interest,
-// (5) growth from a zero starting value, (6) demo years stable across future dates,
-// (7) no advice / take-home / causal wording and no score, judgment label or flag name on any surface of any demo;
-// every tag names its denominator; disclosures present; no name prompt, (8) validator still warns on real errors,
-// (9) loss-year composition with its denominator and separate losses.
+// Run from PowerShell on Windows: from Git Bash the drive-letter case differs and React loads twice.
 
-/* global process */
-import { calculateMetrics, incomeComposition } from "../src/utils/calculateMetrics.js";
-import { readFileSync } from "node:fs";
 import { boot } from "./render-harness.js";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { FORBIDDEN_WORDING, REMOVED_TERMS, BAND_WORDS, DEFAULT_N, EDGE_CASES } from "./fuzz.js";
+import { wordingProblems } from "./wording.js";
+import { DEMO_CASES } from "../src/data/demoCases.js";
 
 let pass = 0, fail = 0;
 const ok = (cond, label, detail = "") => {
   if (cond) { pass++; console.log(`  ✓ ${label}`); }
-  else { fail++; console.log(`  ✗ ${label}${detail ? ` — ${detail}` : ""}`); }
+  else { fail++; console.log(`  ✗ ${label}${detail ? ` — ${String(detail).slice(0, 400)}` : ""}`); }
 };
 const section = (t) => console.log(`\n${t}`);
-const year = (y, isNR, inc, [totalIncome, agi, taxable, tax]) => ({
-  year: y, isNR,
-  income: { wages: null, interest: null, dividends: null, socialSecurity: null, capitalGains: null, additionalIncome: null, ...inc },
-  adjustments: { totalAdjustments: 0 }, deductions: { itemized: null },
-  summary: { totalIncome, adjustedGrossIncome: agi, taxableIncome: taxable, totalTax: tax },
-});
-const allText = (r) => [r.overview, r.horizontal, ...Object.values(r.vertical), r.insights, r.print].join("\n");
-const BAD = /NaN|Infinity|undefined/;
-// Lines with advice / take-home / causal wording, or with a removed feature, label or flag name.
-const forbiddenLines = (text) => text.split("\n").filter(l => FORBIDDEN_WORDING.test(l) || REMOVED_TERMS.test(l));
-const REMOVED_OUTPUTS = ["healthScore", "healthLabel", "healthColor", "falseSignals", "primarySignal", "isLossDriven", "lowIncomeProfile"];
-const tagLabels = (m) => Object.values(m.insights.signals).filter(Boolean).map(t => t.label);
+const has = (text, s) => text.includes(s);
+const firstIndex = (text, list) => list.map((s) => text.indexOf(s));
+const ascending = (arr) => arr.every((v, i) => v >= 0 && (i === 0 || v > arr[i - 1]));
 
-// Line 24 of every demo row, as fixed in the data file (2021 … 2025).
-const DEMO_LINE_24 = {
-  "w2-employee":    [5159, 5600, 5763, 6235, 6954],
-  "working-family": [923, 0, 0, 0, 0],
-  "intl-student":   [405, 3164, 8996, 9068, 11860],
-  "retiree":        [11978, 12444, 4460, 3410, 3506],
-  "freelancer":     [5724, 7538, 7730, 13700, 20864],
-  "equity-comp":    [20391, 22199, 36191, 24237, 25562],
-  "re-investor":    [13984, 12683, 11314, 13553, 16259],
-};
-const DEMO_YEARS = [2021, 2022, 2023, 2024, 2025];
-const num = (s) => Number(String(s).replace(/[$,\s]/g, ""));
-
-// ─────────────────────────────── ENGINE (calculateMetrics.js) ───────────────────────────────
-section("ENGINE 1 — positive income with $0 total tax");
-{
-  const m = calculateMetrics(year(2025, false, { wages: 30000 }, [30000, 30000, 10600, 0]));
-  ok(m.effectiveTaxRate === 0 && m.taxToIncome === 0, "effective rate and tax / income are exactly 0");
-  ok(m.afterTaxIncome === 30000 && m.afterTaxMargin === 1, "income after total tax = total income");
-  const s = m.insights.summary.map(x => x.text);
-  ok(s[0] === "Total tax: $0 on $10,600 of taxable income", "summary states total tax once in dollars", s[0]);
-  ok(!s.some(t => /(^|[^0-9])0\.0%/.test(t)), "no 0.0% rate in any summary sentence", s.join(" | "));
-  ok(JSON.stringify(tagLabels(m)) === JSON.stringify(["Adjustments: $0", "Total tax: $0", "AGI − taxable income: 64.7% of total income", "Income after total tax: 100.0% of total income"]), "tags are values with their denominators", tagLabels(m).join(" | "));
-}
-section("ENGINE 2 — negative AGI with zero taxable income");
-{
-  const m = calculateMetrics(year(2025, false, { wages: 12000, additionalIncome: -40000 }, [-28000, -28000, 0, 0]));
-  ok(m.agiRatio === null && m.taxToIncome === null && m.deductionEfficiency === null && m.afterTaxMargin === null, "ratios over total income are null (not sign-flipped numbers)");
-  ok(m.taxableRatio === null && m.effectiveTaxRate === null, "taxable / AGI and effective rate are null");
-  const s = (m.insights.summary ?? []).map(x => x.text);
-  ok(s.includes("Total tax: $0; taxable income is $0"), "summary: total tax $0, taxable income $0", s.join(" | "));
-  ok(s.some(t => t.startsWith("AGI − taxable income (% of total income): n/a (total income is -$28,000, not positive)")), "AGI − taxable income share reported as n/a with its reason", s.join(" | "));
-  ok(!BAD.test(JSON.stringify(m)), "no NaN / Infinity / undefined in the output");
-}
-section("ENGINE 3 — zero taxable income with positive total tax");
-{
-  const m = calculateMetrics(year(2025, true, { wages: 2000 }, [2000, 2000, 0, 600]));
-  ok(m.effectiveTaxRate === null, "effective tax rate is null (taxable income is $0)");
-  ok(Math.abs(m.taxToIncome - 0.3) < 1e-12 && m.afterTaxIncome === 1400, "tax / income 30%, income after total tax $1,400");
-  const s = m.insights.summary.map(x => x.text);
-  ok(s[0].startsWith("Effective tax rate: n/a (taxable income is $0); total tax is $600"), "summary says n/a with the reason and the dollar tax", s[0]);
-  ok(m.insights.signals.tax.label === "Total tax ÷ total income: 30.0%", "tax tag falls back to the total-income denominator when taxable income is $0", m.insights.signals.tax.label);
-}
-section("ENGINE 4 — wages plus small interest");
-{
-  const m = calculateMetrics(year(2025, false, { wages: 36000, interest: 150, dividends: 0, capitalGains: 0, additionalIncome: 0 }, [36150, 36150, 12525, 0]));
-  ok(Math.abs(m.incomeBreakdown.wagesPct - 36000 / 36150) < 1e-12, "wage share = 36,000 / 36,150 (99.585…%)");
-  ok(m.incomeBreakdown.wagesPct < 1, "wage share is below 100%");
-  const b = m.incomeBreakdown;
-  ok(Math.abs(b.wagesPct + b.capitalGainsPct + b.interestPct + b.dividendsPct + b.otherPct - 1) < 1e-9, "shares sum to 100%");
-}
-section("ENGINE 5 — growth from a zero starting value");
-{
-  const prior = calculateMetrics(year(2024, false, { wages: 0 }, [0, 0, 0, 0]));
-  const m = calculateMetrics(year(2025, false, { wages: 48000 }, [48000, 48000, 33400, 3700]), { priorETR: prior.effectiveTaxRate, priorDE: prior.deductionEfficiency, priorATM: prior.afterTaxMargin, priorIncome: 0, priorCapGains: 0 });
-  ok(m.observations.length === 0, "no year-over-year observation from a zero prior year");
-  ok(!BAD.test(JSON.stringify(m)), "no NaN / Infinity / undefined in the output");
-  ok(prior.insights.summary === null, "all-zero year has no summary sentences");
-}
-section("ENGINE — income composition in a loss year (Real Estate Investor 2023 figures)");
-{
-  const income = { wages: 101000, interest: 400, dividends: 300, capitalGains: 0, additionalIncome: -15000 };
-  const c = incomeComposition(income, 86700);
-  ok(c.positiveTotal === 101700 && c.lossTotal === 15000 && c.componentSum === 86700 && c.unreconciled === 0, "positive sources $101,700 − losses $15,000 = entered total $86,700", JSON.stringify({ p: c.positiveTotal, l: c.lossTotal, s: c.componentSum, u: c.unreconciled }));
-  ok(c.losses.length === 1 && c.losses[0].key === "additionalIncome" && c.losses[0].amount === -15000, "the loss is listed separately with its entered amount (−$15,000)");
-  const share = Object.fromEntries(c.parts.map(p => [p.key, p.share]));
-  ok(Math.abs(share.wages - 101000 / 101700) < 1e-12 && share.additionalIncome === 0, "wage share = 101,000 ÷ 101,700 of positive sources; the loss has no share");
-  ok(Math.abs(c.parts.reduce((t, p) => t + p.share, 0) - 1) < 1e-9, "shares of positive sources sum to 100%");
-  ok(income.additionalIncome === -15000 && c.enteredTotal === 86700, "entered figures are not changed");
-  const m = calculateMetrics(year(2023, false, income, [86700, 86700, 72850, 11314]));
-  ok(Math.abs(m.incomeBreakdown.wagesPct - share.wages) < 1e-12 && m.composition.lossTotal === 15000, "calculateMetrics reports the same shares and the same loss total");
-  // Components that do not add up to the entered total: the difference is reported, nothing is adjusted.
-  const gap = incomeComposition({ wages: 0, interest: 950, dividends: 2300, capitalGains: 500, additionalIncome: 25000 }, 51750);
-  ok(gap.componentSum === 28750 && gap.unreconciled === 23000 && gap.losses.length === 0, "unreconciled difference reported as entered total − components ($23,000)");
-}
-
-section("ENGINE — no score, no flag names, tags name their denominator");
-{
-  const m = calculateMetrics(year(2025, false, { wages: 70000 }, [70000, 70000, 54250, 6954]));
-  ok(REMOVED_OUTPUTS.every(k => !(k in m)), "health score, flag and gate outputs are gone", REMOVED_OUTPUTS.filter(k => k in m).join(", "));
-  ok(JSON.stringify(tagLabels(m)) === JSON.stringify(["Adjustments: $0", "Total tax ÷ taxable income: 12.8%", "AGI − taxable income: 22.5% of total income", "Income after total tax: 90.1% of total income"]), "tags: value and denominator", tagLabels(m).join(" | "));
-  ok(tagLabels(m).every(t => !BAND_WORDS.test(t)) && Object.values(m.insights.signals).every(t => !t || !("level" in t)), "no band word and no colour level in any tag");
-  ok(forbiddenLines([...m.insights.summary.map(x => x.text), ...tagLabels(m)].join("\n")).length === 0, "summary sentences and tags contain no forbidden or removed wording");
-  // Income down 34.9% with a lower rate: the sentences keep the figures and carry no name or rank.
-  const drop = calculateMetrics(year(2023, false, { wages: 40000 }, [58500, 58500, 42800, 4460]), { priorETR: 12444 / 76900, priorDE: 12950 / 89850, priorATM: 0.86, priorIncome: 89850, priorCapGains: 0 });
-  ok(drop.observations.some(o => o.text === "Total income fell 34.9% from the prior year ($89,850 to $58,500)."), "income-drop sentence keeps the percentage and both dollar amounts", drop.observations.map(o => o.text).join(" | "));
-  ok(drop.observations.every(o => Object.keys(o).sort().join() === "key,text"), "observations carry only a sentence (no name, severity or score)");
-  ok(forbiddenLines(drop.observations.map(o => o.text).join("\n")).length === 0, "observation sentences contain no flag name");
-}
-
-// ─────────────────────────────── RENDERED APP ───────────────────────────────
 const app = await boot();
-const wizardYears = (await app.demoOptions(), [...app.window.document.querySelectorAll(".tv-wiz-year-btn")].map(b => Number(b.textContent.trim())).sort((a, b) => a - b));
-const [YA, YB] = wizardYears.slice(-2); // two most recent years the wizard offers today
+const { q, qa, click, button, setSelect, typeInto, key, waitFor, textOf } = app;
 
-section(`RENDER 1 — positive income with $0 total tax (typed into the wizard, ${YB})`);
+// ───────────────────────── W-2 sample: every page ─────────────────────────
+section("SAMPLE — W-2 Employee, all pages");
+const { landing } = await app.openSample("w2-employee");
+ok(has(landing, "See the story in your tax returns.") && has(landing, "Start with four figures per year.") && !/under 5 minutes/i.test(landing), "landing copy: new headline and four-figure line; no time promise", landing);
+let pages = await app.capturePages();
+ok(has(pages.overview, "Overview") && has(pages.overview, "Comparing 2021–2025 · 5 selected years"), "Overview is the default page and states its scope");
+ok(has(pages.overview, "2025 · Form 1040") && has(pages.overview, "$70,480") && has(pages.overview, "+7.7% from 2024") && has(pages.overview, "+$719 from 2024") && has(pages.overview, "+$4,341 from 2024") && has(pages.overview, "+0.34 points from 2024"), "Overview KPI cards: exact dollars and comparison year", pages.overview);
+ok(ascending(firstIndex(pages.overview, ["2025 · 1040", "2024 · 1040", "2023 · 1040", "2022 · 1040", "2021 · 1040"])), "By-year table is newest first");
+ok(has(pages.overview, "It is not take-home pay."), "income after total tax is described as not take-home pay");
+ok(has(pages.trends, "+6.3% / year") && has(pages.trends, "2021 → 2025 · 4 elapsed years") && has(pages.trends, "+0.54 percentage points"), "Trends cards: CAGR over 4 elapsed years and point change", pages.trends);
+ok(has(pages.trends, "Total tax / total income (line 24 ÷ line 9)") && has(pages.trends, "Total tax / taxable income (line 24 ÷ line 15)"), "tax-ratio chart legend names both denominators");
+ok(has(pages.trends, "Each bar is 100% of the positive income sources entered"), "income-share bars are 100% of positive sources");
+ok(has(pages.snapshot["2025"], "2025 · Form 1040 · Compared with 2024") && has(pages.snapshot["2025"], "Deduction reported on return") && has(pages.snapshot["2025"], "Line 12e"), "Snapshot: neutral deduction label with 2025 line 12e");
+ok(!/Itemized deduction/i.test(pages.snapshot["2025"]), "the standard deduction is never labelled as itemized on Snapshot");
+ok(has(pages.snapshot["2021"], "No earlier entered year to compare.") && has(pages.snapshot["2021"], "Line 1 ") , "Snapshot 2021: no earlier year; resident wages on line 1", pages.snapshot["2021"]);
+const ins = pages.insights;
+ok(ascending(firstIndex(ins, ["2025 Latest", "2024 Form 1040", "2023 Form 1040", "2022 Form 1040", "2021 Form 1040"])), "Insights cards are newest first (2025 → 2021)", ins);
+ok(has(ins, "Total income increased $5,060 (7.7%) from 2024.") && has(ins, "Total tax was 9.87% of total income, compared with 9.53% in 2024; the change was +0.34 percentage points."), "2025 card sentences match the specified wording");
+ok(!has(ins, "Total income increased $4,040 (6.6%) from 2023."), "older cards are collapsed (their sentences are hidden)");
+ok(has(ins, "Reported total income increased 27.5% between 2021 and 2025, equivalent to 6.3% per year over 4 years."), "multi-year summary sentence");
+ok(has(ins, "No earlier selected year to compare."), "earliest card says there is no earlier selected year");
+ok(has(pages.glossary, "Examples for") && has(pages.glossary, "In 2025: $70,480"), "Glossary examples follow the snapshot year (2025)");
+ok(has(pages.about, "What these figures show") && has(pages.about, "What they leave out") && has(pages.about, "W-2 Employee (the sample shown)"), "About this report: leads with what the figures show and leave out; sample assumptions open");
+ok(has(pages.about, "How it is checked") && has(pages.print, "Automated checks test arithmetic, input handling and report consistency.") && !/5,000|45 scripted|30 hand-written/.test(pages.about + pages.print), "validation statement (About disclosure and print) without test-count marketing");
+ok(has(pages.toolbar, "Print / Save PDF") && has(pages.toolbar, "Edit data"), "toolbar actions: Edit data, Print / Save PDF");
+const navLabels = qa(".tt-nav button").map((b) => b.textContent.trim());
+ok(JSON.stringify(navLabels) === JSON.stringify(["Overview", "Trends", "Year Snapshot", "Insights", "Glossary", "About this report"]), "navigation labels and order", navLabels.join(", "));
+ok(q('.tt-nav button[aria-current="page"]') != null, "active page is marked with aria-current");
+const pr = pages.print;
+ok(has(pr, "Financial Story Report") && has(pr, "Selected years: 2021, 2022, 2023, 2024, 2025"), "print report: title and scope");
+ok(ascending(firstIndex(pr, ["2025 · Form 1040 —", "2024 · Form 1040 —", "2023 · Form 1040 —", "2022 · Form 1040 —", "2021 · Form 1040 —"])), "print yearly analyses newest first");
+ok(has(pr, "Total income increased $4,040 (6.6%) from 2023."), "print includes collapsed years' sentences (collapse state has no effect)");
+ok(has(pr, "Examples use 2025, the newest year in this report.") && has(pr, "Sample assumptions — W-2 Employee"), "print glossary example year and sample assumptions");
+
+section("INSIGHTS — expand / collapse with keyboard-operable buttons");
 {
-  const r = await app.renderCustom([{ year: YB, fields: { wages: "30000", totalIncome: "30000", adjustments: "0", agi: "30000", deductions: "19400", taxableIncome: "10600", totalTax: "0" } }]);
-  ok(r.warnings.length === 0, "validator raises no warning for $0 total tax with positive taxable income", r.warnings.join(" | "));
-  const v = r.vertical[YB];
-  ok(/Total Tax \| \$0 \|/.test(v) && /Effective Tax Rate \| 0\.0% \|/.test(v), "Vertical table shows Total Tax $0 and a genuine 0.0% effective rate");
-  ok(/Total tax: \$0 on \$10,600 of taxable income/.test(v), "sentence states total tax once in dollars");
-  // Table rows (contain "|") may show a genuine 0.0%; sentences about tax may not.
-  // (Label–value rows such as "TAX / INCOME 0.0%" and "Eff. Tax Rate 0.0%" are table cells, not sentences.)
-  const zeroRateLines = allText(r).split("\n").filter(l => !l.includes("|") && !/^(TAX \/ INCOME|Eff\. Tax Rate) [0-9.]+%$/.test(l) && /(tax rate|total tax|tax \/ income)[^\n]*[^0-9.]0\.0%/i.test(l));
-  ok(zeroRateLines.length === 0, "no 0.0% tax rate inside a sentence", zeroRateLines.slice(0, 3).join(" ‖ "));
-  ok(/Total Tax \$0/.test(r.print.replace(/\n/g, " ")), "print report KPI shows Total Tax $0 instead of a 0.0% rate");
-  ok(!BAD.test(allText(r)), "no NaN / Infinity / undefined anywhere");
+  await app.goPage("insights");
+  const toggles = qa(".tt-year-toggle");
+  ok(toggles.length === 5 && toggles[0].getAttribute("aria-expanded") === "true" && toggles.slice(1).every((t) => t.getAttribute("aria-expanded") === "false"), "newest card expanded, others collapsed (aria-expanded)");
+  await click(button("Expand all"));
+  ok(qa(".tt-year-toggle").every((t) => t.getAttribute("aria-expanded") === "true") && has(app.pageText(), "Total income increased $3,040 (5.5%) from 2021."), "Expand all opens every card");
+  await click(button("Collapse older years"));
+  ok(qa(".tt-year-toggle").slice(1).every((t) => t.getAttribute("aria-expanded") === "false"), "Collapse older years returns to newest-only");
+  await click(qa(".tt-year-toggle")[2]);
+  ok(qa(".tt-year-toggle")[2].getAttribute("aria-expanded") === "true", "a single card toggles open");
 }
-section(`RENDER 2 — negative AGI with zero taxable income (${YB})`);
+
+section("YEAR SELECTION — filters every trend surface and the default report");
 {
-  const r = await app.renderCustom([{ year: YB, fields: { wages: "12000", otherIncome: "-40000", totalIncome: "-28000", adjustments: "0", agi: "-28000", taxableIncome: "0", totalTax: "0" } }]);
-  ok(!r.warnings.some(w => /greater than AGI/.test(w)), "validator: no 'taxable income greater than AGI' warning", r.warnings.join(" | "));
-  ok(r.warnings.length === 0, "validator raises no warning at all", r.warnings.join(" | "));
-  const v = r.vertical[YB];
-  ok(/Adjusted Gross \/ Total \| n\/a \(total income is not positive\)/.test(v), "AGI / Total shows n/a with its reason");
-  ok(/Taxable \/ Adjusted Gross \| n\/a \(AGI is not positive\)/.test(v), "Taxable / AGI shows n/a with its reason");
-  ok(/Effective Tax Rate \| n\/a \(taxable income is \$0\)/.test(v), "Effective Tax Rate shows n/a with its reason");
-  ok(/AGI − Taxable Income \(% of total income\) \| n\/a \(total income is not positive\)/.test(v), "AGI − Taxable Income (% of total income) shows n/a with its reason");
-  ok(!BAD.test(allText(r)), "no NaN / Infinity / undefined anywhere");
+  await app.goPage("overview");
+  const box2021 = q("#tt-year-2021");
+  await click(box2021);
+  const ov = app.pageText();
+  ok(has(ov, "Comparing 2022–2025 · 4 selected years") && !has(ov, "2021"), "Overview no longer shows 2021", ov.match(/.*2021.*/g)?.join(" | "));
+  await app.goPage("trends");
+  ok(!has(app.pageText(), "2021") && has(app.pageText(), "3 elapsed years"), "Trends: endpoints 2022 → 2025, 3 elapsed years");
+  await app.goPage("insights");
+  ok(!has(app.pageText(), "2021"), "Insights: no 2021 card or sentence");
+  ok(!has(textOf(q(".tt-report")), "2021 ·") && has(textOf(q(".tt-report")), "Selected years: 2022, 2023, 2024, 2025"), "default print scope follows the selection");
+  await click(button("Clear to latest"));
+  const one = app.pageText();
+  ok(has(one, "Comparing 2025 · 1 selected year") && has(one, "Select another year to compare changes.") && !has(one, "Multi-year summary"), "one selected year: no comparison, no multi-year summary");
+  await click(q("#tt-year-2025"));
+  ok(q("#tt-year-2025").checked === true, "the last selected year cannot be cleared");
+  await click(button("All years"));
+  ok(qa(".tt-sidebar input[type=checkbox]").every((c) => c.checked), "All years restores every year");
 }
-section(`RENDER 3 — zero taxable income with positive total tax (1040-NR, ${YB})`);
+
+section("SNAPSHOT and GLOSSARY share the selected snapshot year");
 {
-  const r = await app.renderCustom([{ year: YB, form: "1040-NR", fields: { wages: "2000", totalIncome: "2000", adjustments: "0", agi: "2000", deductions: "0", taxableIncome: "0", necTax: "600", totalTax: "600" } }]);
-  const v = r.vertical[YB];
-  ok(/Effective Tax Rate \| n\/a \(taxable income is \$0\)/.test(v), "Effective Tax Rate shows n/a with its reason");
-  ok(/Effective tax rate: n\/a \(taxable income is \$0\); total tax is \$600/.test(v), "sentence gives n/a, the reason and the dollar tax");
-  ok(/Total Tax \| \$600 \|/.test(v) && /Income After Total Tax ÷ Total Income \| 70\.0% \|/.test(v), "Total Tax $600 and Income After Total Tax ÷ Total Income 70.0% are shown");
-  ok(/Effective Tax Rate is n\/a for/.test(r.print), "print report explains the n/a rate");
-  ok(!BAD.test(allText(r)), "no NaN / Infinity / undefined anywhere");
+  await app.goPage("snapshot");
+  await setSelect(q("#tt-snapshot-year"), "2022");
+  await app.goPage("glossary");
+  const g = app.pageText();
+  ok(q("#tt-gl-year").value === "2022" && has(g, "In 2022: $58,340") && has(g, "Line 1z of the 2022 Form 1040"), "Glossary uses 2022 after Snapshot changed to 2022", g.slice(0, 300));
+  await typeInto(q("#tt-gl-search"), "effective tax rate");
+  ok(has(app.pageText(), "Total tax / taxable income") && has(app.pageText(), "1 term shown."), "search alias “effective tax rate” finds Total tax / taxable income");
+  await typeInto(q("#tt-gl-search"), "");
+  await app.goPage("overview");
+  ok(has(app.pageText(), "2025 · Form 1040"), "Overview still describes the newest selected year");
 }
-section(`RENDER 4 — wages plus small interest (${YA}–${YB})`);
+
+section("PRINT — dialog, scope and document title");
 {
-  const r = await app.renderCustom([
-    { year: YA, fields: { wages: "34000", interest: "140", totalIncome: "34140", adjustments: "0", agi: "34140", deductions: "21900", taxableIncome: "12240", totalTax: "0" } },
-    { year: YB, fields: { wages: "36000", interest: "150", totalIncome: "36150", adjustments: "0", agi: "36150", deductions: "23625", taxableIncome: "12525", totalTax: "0" } },
+  const before = app.doc.title;
+  await click(button("Print / Save PDF"));
+  const dlg = q('[role="dialog"]');
+  ok(dlg && dlg.getAttribute("aria-modal") === "true" && has(textOf(dlg), "Print or save your report") && has(textOf(dlg), "Save as PDF"), "dialog: title and browser-neutral guidance");
+  ok(q('input[name="tt-print-scope"][value="selected"]').checked, "Selected years is the default scope");
+  await key(dlg, "Escape");
+  ok(!q('[role="dialog"]'), "Escape closes the dialog");
+  await click(q("#tt-year-2021"));
+  await click(button("Print / Save PDF"));
+  await click(q('input[name="tt-print-scope"][value="all"]'));
+  const calls = app.printCalls;
+  await click(button("Open print dialog"));
+  await app.wait(120);
+  ok(app.printCalls === calls + 1, "Open print dialog calls the browser print dialog");
+  ok(has(textOf(q(".tt-report")), "All entered years: 2021, 2022, 2023, 2024, 2025"), "“All entered years” prints every year even though 2021 is deselected");
+  app.window.dispatchEvent(new app.window.Event("beforeprint"));
+  ok(app.doc.title === "TaxToBook_Financial_Story_2021-2025", "document is named TaxToBook_Financial_Story_<years> while printing", app.doc.title);
+  app.window.dispatchEvent(new app.window.Event("afterprint"));
+  await app.wait(20);
+  ok(app.doc.title === before, "title restored after printing");
+  ok(has(textOf(q(".tt-report")), "Selected years: 2022, 2023, 2024, 2025"), "after printing, the report scope returns to the selected years");
+  await click(q("#tt-year-2021"));
+}
+
+section("EDIT DATA — populated entries after a sample; back/forward");
+{
+  await click(button("Edit data"));
+  await waitFor("#tt-step-title");
+  ok(has(textOf(q("main#main")), "Step 3 of 3 · Enter figures"), "Edit data opens Step 3");
+  ok(q('input[data-field="totalIncome"]').value === "70,480" && q('input[data-field="wagesTotal"]').value === "70,000", "entries are populated (2025: 70,480 / 70,000)");
+  await act(() => app.window.history.back());
+  await waitFor("#tt-page-title");
+  ok(has(app.pageText(), "Overview") || has(app.pageText(), "Year Snapshot") || has(app.pageText(), "Glossary"), "browser Back returns to the report kept in memory");
+  await act(() => app.window.history.forward());
+  await waitFor("#tt-step-title");
+  ok(q('input[data-field="totalIncome"]').value === "70,480", "browser Forward returns to the populated entries");
+  ok(app.historyUrls.every((u) => !/\d{4,}/.test(u.replace(/20(21|22|23|24|25)/g, ""))) && app.historyUrls.every((u) => !/70480|70,480|5159/.test(u)), "no entered figure ever appears in a URL", app.historyUrls.join(" "));
+}
+async function act(fn) { await app.wait(0); fn(); await app.wait(80); }
+
+// ───────────────────────── Typed cases ─────────────────────────
+section("TYPED — gap CAGR (2021 $50,000 → 2025 $100,000)");
+{
+  await app.enter([
+    { year: 2021, fields: { totalIncome: "50,000", agi: "50000", taxableIncome: "40000", totalTax: "5000" } },
+    { year: 2025, fields: { totalIncome: "100000", agi: "100000", taxableIncome: "80000", totalTax: "10000" } },
   ]);
-  ok(new RegExp(`${YB}: 99\\.6% of the positive income sources entered are W-2 wages\\.`).test(r.print), "print: 99.6% of the positive income sources entered are W-2 wages");
-  ok(/W-2 wages are 99\.6% of the positive income sources entered/.test(r.overview), "summary bar: W-2 wages are 99.6%");
-  ok(/\$36K \(99\.6%\)/.test(r.horizontal) && !/\$36K \(100%\)\n\$36K \(100%\)/.test(r.horizontal), "Income Sources chart label is 99.6%, not 100%");
-  ok(/Wages 99\.6%/.test(r.vertical[YB]), "Vertical legend: Wages 99.6%");
-  ok(!/100(\.0)?% of the (positive )?income sources/.test(allText(r)), "no '100% of the income sources' anywhere");
-  ok(/Total tax was \$0 in every year entered\./.test(r.horizontal), "trend sentence: total tax was $0 in every year entered");
-}
-section(`RENDER 5 — growth from a zero starting value (${YA} = $0 → ${YB})`);
-{
-  const r = await app.renderCustom([
-    { year: YA, fields: { wages: "0", totalIncome: "0", adjustments: "0", agi: "0", taxableIncome: "0", totalTax: "0" } },
-    { year: YB, fields: { wages: "48000", totalIncome: "48000", adjustments: "0", agi: "48000", deductions: "14600", taxableIncome: "33400", totalTax: "3700" } },
-  ]);
-  const t = allText(r);
-  ok(/no percentage change: the starting value is not positive/.test(r.horizontal), "income sentence says why there is no percentage change");
-  ok(/Total tax was \$0 in \d{4} and \$3,700 in \d{4} \(no percentage change: the starting value is \$0\)/.test(r.horizontal), "tax sentence: no percentage from a $0 base");
-  ok(!/\b(up|down) \d+(\.\d+)?%/.test(r.horizontal.split("Trend Narrative")[1] ?? ""), "no up/down percentage in the trend narrative");
-  ok(new RegExp(`${YA}→${YB}`).test(r.print) === false || /: n\/a/.test(r.print), "print year-over-year step is n/a (only two years: no step list)");
-  // A first year under $10,000 (here $0): no growth rate, with the reason.
-  ok(/Income Growth Rate\nn\/a\n[^\n]*\nfirst year's total income is under \$10,000/.test(r.horizontal) && /Growth in Income After Total Tax\nn\/a\n[^\n]*\nfirst year's total income is under \$10,000/.test(r.horizontal), "both growth rates show n/a with the reason");
-  ok(/Effective Tax Rate Change\nn\/a\ntaxable income is \$0 in the first or last year/.test(r.horizontal), "Effective Tax Rate Change shows n/a with its reason");
-  ok(!BAD.test(t), "no NaN / Infinity / undefined anywhere");
-  ok(!/[0-9]%.{0,20}total change/.test(r.print), "print: no '% total change' from a zero base");
-}
-section(`RENDER 10 — summary bar when no growth rate can be computed`);
-{
-  // (a) a single year entered
-  const one = await app.renderCustom([{ year: YB, fields: { wages: "60000", totalIncome: "60000", adjustments: "0", agi: "60000", deductions: "14600", taxableIncome: "45400", totalTax: "6000" } }]);
-  for (const [tab, t] of [["Overview", one.overview], ["Horizontal", one.horizontal], ["Vertical", one.vertical[YB]]]) {
-    ok(/Year Summary/.test(t), `single year, ${tab}: the summary bar is shown`);
-    ok(new RegExp(`${YB}\\s*—\\s*Total income\\s*:\\s*\\$60K\\s*·\\s*Income after total tax\\s*:\\s*\\$54K\\s*·\\s*Total tax\\s*:\\s*\\$6,000\\s*—\\s*10\\.0%\\s*of total income\\s*\\(13\\.2% of taxable income\\)\\s*·\\s*AGI − taxable income\\s*:\\s*24\\.3%\\s*of total income`).test(t),
-      `single year, ${tab}: total income, income after total tax, total tax (dollars and both rates) and AGI − taxable income`, (t.match(new RegExp(`${YB}\\s*—\\s*Total income[^\\n]*`)) ?? [""])[0].slice(0, 220));
-    ok(/Income trend\s*:\s*n\/a\s*\(only one tax year was entered\)/.test(t), `single year, ${tab}: income trend is n/a with its reason`);
-  }
-  ok(!/Income trend over/.test(allText(one)) && !/a year on average/.test(one.overview), "single year: no growth rate or trend label is shown");
-  ok(!BAD.test(allText(one)), "single year: no NaN / Infinity / undefined anywhere");
-  ok(forbiddenLines(allText(one)).length === 0, "single year: no advice / take-home / causal wording");
-
-  // (b) two years, first year's total income is $0
-  const zero = await app.renderCustom([
-    { year: YA, fields: { wages: "0", totalIncome: "0", adjustments: "0", agi: "0", taxableIncome: "0", totalTax: "0" } },
-    { year: YB, fields: { wages: "48000", totalIncome: "48000", adjustments: "0", agi: "48000", deductions: "14600", taxableIncome: "33400", totalTax: "3700" } },
-  ]);
-  ok(/Year Summary/.test(zero.overview) && new RegExp(`${YB}\\s*—\\s*Total income\\s*:\\s*\\$48K\\s*·\\s*Income after total tax\\s*:\\s*\\$44K\\s*·\\s*Total tax\\s*:\\s*\\$3,700\\s*—\\s*7\\.7%\\s*of total income`).test(zero.overview),
-    "zero first year: the summary bar is shown with the latest year's figures", (zero.overview.match(new RegExp(`${YB}\\s*—\\s*Total income[^\\n]*`)) ?? [""])[0].slice(0, 200));
-  ok(/Income trend\s*:\s*n\/a\s*\(the first or last year's total income is not positive\)/.test(zero.overview), "zero first year: income trend is n/a with its reason");
-
-  // (c) two years, last year's total income is negative
-  const neg = await app.renderCustom([
-    { year: YA, fields: { wages: "50000", totalIncome: "50000", adjustments: "0", agi: "50000", deductions: "14600", taxableIncome: "35400", totalTax: "4000" } },
-    { year: YB, fields: { wages: "10000", otherIncome: "-30000", totalIncome: "-20000", adjustments: "0", agi: "-20000", taxableIncome: "0", totalTax: "0" } },
-  ]);
-  ok(/Year Summary/.test(neg.overview) && new RegExp(`${YB}\\s*—\\s*Total income\\s*:\\s*\\$-20K`).test(neg.overview) && /Total tax\s*:\s*\$0/.test(neg.overview),
-    "negative last year: the summary bar is shown with that year's figures", (neg.overview.match(new RegExp(`${YB}\\s*—\\s*Total income[^\\n]*`)) ?? [""])[0].slice(0, 200));
-  ok(/Income trend\s*:\s*n\/a\s*\(the first or last year's total income is not positive\)/.test(neg.overview), "negative last year: income trend is n/a with its reason");
-  ok(!BAD.test(allText(zero)) && !BAD.test(allText(neg)), "zero / negative endpoint: no NaN / Infinity / undefined anywhere");
-
-  // (d) when a growth rate exists the bar is unchanged: trend label, and total tax as rates only
-  const w2 = await app.renderDemo("w2-employee");
-  ok(/Income trend\s*over\s*5 years\s*:/.test(w2.overview) && !/Income trend\s*:\s*n\/a/.test(w2.overview), "five-year demo: trend label still shown, no n/a");
-  ok(/Total tax\s*:\s*[\d.]+%\s*of total income/.test(w2.overview), "five-year demo: total tax segment unchanged (rates)");
-}
-section("RENDER 12 — About this tool, renamed labels, old labels gone");
-{
-  const ABOUT_TEXT = {
-    "Who it may help": "TaxToBook may be useful to individual taxpayers, VITA volunteers, financial literacy educators and accounting students who want to read their Form 1040 figures across several years.",
-    "Who built it": "Created by Won (Wonseok) Lee, CPA (Virginia) and IRS Enrolled Agent, as an independent project. It is not affiliated with or endorsed by the IRS, any employer or any university.",
-    "How it is checked": "The calculations are covered by automated software tests using 5,000 randomly generated household scenarios, 30 hand-written edge cases, and 45 scripted scenario checks. The sample tax figures have also been checked against published IRS tables and rates for 2021-2025, using the assumptions described for each case; some of these comparisons are automated and others were performed separately. Input checks flag inconsistent entries, such as total income less adjustments not matching AGI, taxable income above AGI, or a negative total tax. These are software tests and calculation checks, not an independent audit, and they cannot confirm that your return is correct.",
-    "Sample cases": "The sample cases are fictional. Their tax figures were computed from IRS tables for each year, using simplified assumptions. In every case there is no alternative minimum tax, no qualified business income deduction and no itemizing, and the remaining assumptions, which differ by case, are noted in each demo's source.",
-  };
-  const OLD_LABELS = /After-Tax Margin|after-tax margin|P&L|Financial Intelligence|financial intelligence/;
-  const NEW_LABEL = "Income After Total Tax ÷ Total Income";
-  const src = readFileSync(new URL("../src/TaxVista_Step1.jsx", import.meta.url), "utf8");
-  for (const id of ["w2-employee", "freelancer", "re-investor"]) {
-    const r = await app.renderDemo(id);
-    const cav = r.caveats.split("\n");
-    // About this tool: each new subsection is a title line followed by its exact text, inside the existing section
-    const aboutAt = cav.indexOf("About this tool");
-    ok(aboutAt > 0, `${id}: Caveats tab has the "About this tool" section`);
-    for (const [title, text] of Object.entries(ABOUT_TEXT)) {
-      const i = cav.indexOf(title);
-      ok(i > aboutAt && cav[i + 1] === text, `${id}: "${title}" is in About this tool with the agreed wording`, i < 0 ? "title not found" : (cav[i + 1] ?? "").slice(0, 140));
-    }
-    for (const t of ["What this tool is", "Accuracy", "Income after total tax", "Total tax (Line 24)", "Privacy", "Saved and printed reports"]) ok(cav.indexOf(t) > aboutAt, `${id}: existing disclosure "${t}" is still in About this tool`);
-    // Print: short forms of two subsections only
-    ok(/Who it may help\nTaxToBook may be useful to individual taxpayers, VITA volunteers, financial literacy educators and accounting students\.\n/.test(r.print), `${id}: print closing notes carry the short "Who it may help"`);
-    ok(/Sample cases\nThe sample cases are fictional\. Their tax figures were computed from IRS tables for each year, using simplified assumptions\.\n/.test(r.print), `${id}: print closing notes carry the short "Sample cases"`);
-    ok(!/Who built it|How it is checked|Created by Won/.test(r.print), `${id}: print does not carry "Who built it" or "How it is checked"`);
-    // Renamed labels
-    ok(new RegExp(`${NEW_LABEL} \\| [\\d.]+% \\|`).test(r.vertical[2025]), `${id}: Vertical table row reads "${NEW_LABEL}"`);
-    ok(r.glossary.includes(NEW_LABEL), `${id}: Glossary term reads "${NEW_LABEL}"`);
-    ok(r.print.includes(NEW_LABEL) && /Income after total tax ÷ total income: [\d.]+% \(2021\) → [\d.]+% \(2025\)\./.test(r.print) && /2025: income after total tax is [\d.]+% of total income\./.test(r.print), `${id}: print uses the new label in the KPI box, the table and both sentences`);
-    ok(/Vertical Analysis — 2025\s*income and tax structure/.test(r.vertical[2025]), `${id}: Vertical sub-heading reads "income and tax structure"`);
-    ok(/Insights\s*observations from the figures you entered/.test(r.insights), `${id}: Insights sub-heading reads "observations from the figures you entered"`);
-    ok(/Financial Story Report\n/.test(r.print) && /TaxToBook Financial Story Report · Generated in your browser/.test(r.print), `${id}: print title and footer read "Financial Story Report"`);
-    // Old labels gone from every surface
-    const everything = [r.landing, allText(r), r.glossary, r.caveats, r.wizard.step1, r.wizard.text].join("\n");
-    const old = everything.split("\n").filter(l => OLD_LABELS.test(l));
-    ok(old.length === 0, `${id}: no "After-Tax Margin", "P&L" or "Financial Intelligence" on any surface`, old.slice(0, 3).join(" ‖ ").slice(0, 240));
-  }
-  // a single year: the print sentence without a first-to-last comparison
-  const one = await app.renderCustom([{ year: YB, fields: { wages: "60000", totalIncome: "60000", adjustments: "0", agi: "60000", deductions: "14600", taxableIncome: "45400", totalTax: "6000" } }]);
-  ok(/Income after total tax: \$54,000, which is 90\.0% of total income\./.test(one.print) && !OLD_LABELS.test(allText(one)), "single year: print sentence uses the new wording");
-  ok(!/After-Tax Margin|After-tax margin|after-tax margin|P&amp;L|P&L|Financial Intelligence|>financial intelligence</.test(src), "component source: no old label left in any string or comment");
-  ok(/descriptor = "Financial_Story"/.test(src), "print file name is still TaxToBook_Financial_Story_<years>");
-
-  // "How it is checked" must describe the test suite as it actually is.
-  ok(DEFAULT_N === 5000 && EDGE_CASES.length === 30, `fuzz.js generates 5,000 households and has 30 hand-written edge cases`, `${DEFAULT_N} / ${EDGE_CASES.length}`);
-  const synth = execFileSync(process.execPath, [fileURLToPath(new URL("./run_synthetic_tests.js", import.meta.url))], { encoding: "utf8" });
-  const m = synth.match(/RESULTS: (\d+) passed, (\d+) failed/);
-  ok(m && m[1] === "45" && m[2] === "0", "run_synthetic_tests.js runs 45 scripted checks, all passing", m ? m[0] : "no result line");
-  // Every demo has an ASSUMPTIONS note in the source, as "Sample cases" says.
-  const demoSrc = src.slice(src.indexOf("const DEMO_CASES = ["), src.indexOf("// ─── MAIN COMPONENT"));
-  const blocks = demoSrc.split(/\n {2}buildDemoCase\(\n/);
-  const ids = ["w2-employee", "working-family", "intl-student", "retiree", "freelancer", "equity-comp", "re-investor"];
-  ok(blocks.length === 8 && ids.every((id, i) => blocks[i + 1].trimStart().startsWith(`"${id}"`) && /ASSUMPTIONS|ALL income is treated as ordinary/.test(blocks[i].split("\n  ),\n").pop())), "every demo has its assumptions noted in a comment block above it");
-  // The three simplifications named for every case hold in the demo figures: standard deduction amounts only.
-  const STD = { 2021: [12550, 18800], 2022: [12950, 19400], 2023: [13850, 20800, 15700], 2024: [14600, 21900, 16550], 2025: [15750, 23625, 17750] };
-  for (const id of ids) {
-    const r = await app.renderDemo(id);
-    const bad = Object.entries(r.wizard.years).filter(([y, f]) => { const d = num(f.deductions); return !(d === 0 || STD[y].includes(d)); });
-    ok(bad.length === 0, `${id}: every year's deduction is a standard-deduction amount (no itemizing, no QBI deduction)`, bad.map(([y, f]) => `${y}: ${f.deductions}`).join(", "));
-  }
-}
-section("RENDER 11 — footer wording");
-{
-  const FOOT = /🔒 Tax calculations run in your browser\.\n/;
-  const OLD = /Nothing you enter leaves your browser/;
-  for (const id of ["w2-employee", "working-family", "re-investor"]) {
-    const r = await app.renderDemo(id);
-    ok([r.overview, r.horizontal, r.vertical[2025], r.insights, r.glossary, r.caveats].every(t => FOOT.test(t)), `${id}: dashboard footer reads "Tax calculations run in your browser." on every tab`);
-    ok(/Generated in your browser from the numbers you entered\. Tax calculations run in your browser\./.test(r.print), `${id}: print footer uses the new sentence`);
-    ok(!OLD.test([r.landing, allText(r), r.glossary, r.caveats, r.wizard.text].join("\n")), `${id}: the old footer sentence appears nowhere`);
-    ok(/Tax calculations run in your browser\. The app does not send the tax figures you enter to a server\. The site uses Vercel's page-view analytics and loads fonts from Google Fonts\./.test(r.caveats), `${id}: the longer privacy notice is unchanged`);
-  }
-  const src = readFileSync(new URL("../src/TaxVista_Step1.jsx", import.meta.url), "utf8") + readFileSync(new URL("../CLAUDE.md", import.meta.url), "utf8");
-  ok(!OLD.test(src), "component source and CLAUDE.md: the old footer sentence is gone");
-}
-section(`RENDER 8 — validator still warns on real errors (${YB})`);
-{
-  const r = await app.renderCustom([{ year: YB, fields: { wages: "60000", totalIncome: "60000", adjustments: "0", agi: "60000", taxableIncome: "65000", totalTax: "-100" } }]);
-  ok(r.warnings.some(w => /Taxable Income \(\$65,000\) is greater than AGI/.test(w)), "taxable income above a positive AGI still warns", r.warnings.join(" | "));
-  ok(r.warnings.some(w => /Total Tax .* is negative/.test(w)), "negative total tax still warns", r.warnings.join(" | "));
-  const r2 = await app.renderCustom([{ year: YB, fields: { wages: "5000", otherIncome: "-9000", totalIncome: "-4000", adjustments: "0", agi: "-4000", taxableIncome: "500", totalTax: "50" } }]);
-  ok(r2.warnings.some(w => /greater than AGI/.test(w)), "positive taxable income with a negative AGI still warns", r2.warnings.join(" | "));
+  await app.goPage("trends");
+  const tr = app.pageText();
+  ok(has(tr, "+18.9% / year") && has(tr, "4 elapsed years") && !has(tr, "+100.0% / year"), "annualized change is 18.9% over 4 elapsed years (not 100%)", tr.slice(0, 600));
+  await app.goPage("insights");
+  const i2 = app.pageText();
+  ok(has(i2, "Compared with 2021 · 4-year interval") && has(i2, "+100.0%") && !/prior year/i.test(i2), "Insights: 4-year interval caption, 100.0% cumulative, never “prior year”");
+  await app.goPage("overview");
+  ok(has(app.pageText(), "Some years were not entered or are not selected (2022, 2023, 2024)"), "income chart notes the missing years");
+  ok(has(app.pageText(), "from 2021 (4-year interval)"), "Overview KPI names the interval");
 }
 
-section("RENDER — disclosures and numbers-only");
+section("TYPED — invalid entries block analysis; malformed text is kept as typed");
 {
-  const r = await app.renderDemo("w2-employee");
-  const has = (t, re, label) => ok(re.test(t), label);
-  has(r.landing, /Free\. No account\. Numbers only\./, "landing subtitle: Free. No account. Numbers only.");
-  has(r.landing, /Tax calculations run in your browser\. The app does not send the tax figures you enter to a server\./, "landing: browser-only statement");
-  has(r.landing, /The site uses Vercel's page-view analytics and loads fonts from Google Fonts\./, "landing: analytics and fonts statement");
-  has(r.landing, /TaxToBook is an educational and analytical tool\. It does not prepare a tax return or verify tax liability\./, "landing: educational tool statement");
-  has(r.wizard.text, /Results depend on the accuracy of the figures you enter\./, "wizard Step 3: accuracy statement");
-  has(r.overview, /Saving or printing a report creates a copy that you control\./, "next to Download: copy statement");
-  for (const [label, re] of [
-    ["educational tool", /TaxToBook is an educational and analytical tool\. It does not prepare a tax return or verify tax liability\./],
-    ["accuracy", /Results depend on the accuracy of the figures you enter\./],
-    ["income after total tax", /Income after total tax is total income minus Line 24\. It is not take-home pay and does not account for payroll, state or local taxes, benefits, other pay deductions or household expenses\./],
-    ["Line 24", /Line 24 can include taxes other than income tax, such as self-employment tax\./],
-    ["net worth", /A tax return does not establish net worth or overall financial health\./],
-    ["privacy", /Tax calculations run in your browser\. The app does not send the tax figures you enter to a server\. The site uses Vercel's page-view analytics and loads fonts from Google Fonts./],
-    ["copy", /Saving or printing a report creates a copy that you control\./],
-  ]) ok(re.test(r.caveats) && re.test(r.print), `Caveats tab and print: ${label} statement`);
-  ok(!/no names|no addresses|nothing is stored|Prepared for|your name/i.test([r.landing, r.caveats, r.print, r.wizard.text].join("\n")), "no text about names (numbers only)");
-  // The Download button must not ask for a name (the old code called prompt() and kept the answer in state).
-  const appSource = readFileSync(new URL("../src/TaxVista_Step1.jsx", import.meta.url), "utf8");
-  ok(!/\bprompt\(/.test(appSource) && !/reportName|pendingPrintName/.test(appSource), "component source: no prompt() call and no report-name state");
+  const s = await app.enter([{ year: 2025, fields: { totalIncome: "50000", agi: "50000", taxableIncome: "-1000", totalTax: "1000" } }], { analyze: false });
+  ok(!s.canAnalyze && s.fieldErrors.some((e) => /Taxable income cannot be negative/.test(e)), "negative taxable income blocks Analyze with an inline error", s.fieldErrors.join(" | "));
+  const s2 = await app.enter([{ year: 2025, fields: { totalIncome: "50000", agi: "50000", taxableIncome: "40000", totalTax: "4000", interest: "12abc" } }], { analyze: false });
+  ok(!s2.canAnalyze && q('input[data-field="interest"]').value === "12abc", "malformed optional amount stays “12abc” after blur and blocks Analyze");
+  await typeInto(q('input[data-field="interest"]'), "(3,000)");
+  ok(q('input[data-field="interest"]').value === "-3,000" && button("Analyze").disabled, "(3,000) parses as −3,000; a negative interest amount still blocks Analyze");
+  await typeInto(q('input[data-field="interest"]'), "");
+  ok(!button("Analyze").disabled, "clearing the optional field allows analysis (blank is not zero)");
+  const s3 = await app.enter([{ year: 2025, fields: { totalIncome: "50000", agi: "50000", taxableIncome: "40000", totalTax: "-100" } }], { analyze: false });
+  ok(!s3.canAnalyze, "negative total tax blocks Analyze");
 }
 
-section("RENDER 7 — every demo: wording, years and Line 24 as rendered today");
-const demoIds = (await app.demoOptions()).map(o => o.id);
-ok(JSON.stringify(demoIds) === JSON.stringify(Object.keys(DEMO_LINE_24)), "seven demos in the expected order", demoIds.join(", "));
-for (const id of demoIds) {
-  const r = await app.renderDemo(id);
-  const bad = forbiddenLines(allText(r));
-  ok(bad.length === 0, `${id}: no advice / take-home / causal wording on Overview, Horizontal, Vertical, Insights or print`, bad.slice(0, 3).join(" ‖ ").slice(0, 300));
-  ok(!BAD.test(allText(r)), `${id}: no NaN / Infinity / undefined`);
-  ok(r.wizard.warnings.length === 0, `${id}: validator raises no warning on the demo's own figures`, r.wizard.warnings.join(" | "));
-  ok(/Based on the figures you entered\./.test(r.caveats) && /Based on the figures you entered\./.test(r.print), `${id}: "Based on the figures you entered." on the Caveats tab and in print`);
-  // No score, judgment label or flag name on ANY surface (Glossary, Caveats, landing and wizard included).
-  const everything = [r.landing, allText(r), r.glossary, r.caveats, r.wizard.step1, r.wizard.text].join("\n");
-  const removed = everything.split("\n").filter(l => REMOVED_TERMS.test(l));
-  ok(removed.length === 0, `${id}: no score, judgment label or flag name on any surface`, removed.slice(0, 3).join(" ‖ ").slice(0, 300));
-  ok(!/\bHEALTH\b|Health Score|Signal Quality|Year Summary badge|Priority Actions|What This Means|Prepared for/.test(everything), `${id}: no score card, signal card, action list or name line`);
-  // Tags: every tag line on the Insights tab is "value ÷ denominator" / "value % of total income" / a dollar figure.
-  const TAG = /^(Adjustments: -?\$[\d,]+ )?(Total tax: \$0|Total tax ÷ (taxable|total) income: [\d.]+%)( AGI − taxable income: [\d.]+% of total income)?( Income after total tax: -?[\d.]+% of total income)?$/;
-  const tagLines = r.insights.split("\n").filter(l => /^(Adjustments: |Total tax ÷|Total tax: \$0)/.test(l) && / (AGI − taxable income|Income after total tax): /.test(l));
-  ok(tagLines.length === 5 && tagLines.every(l => TAG.test(l) && !BAND_WORDS.test(l)), `${id}: all five years' tags are values with their denominators and no band word`, tagLines.filter(l => !TAG.test(l) || BAND_WORDS.test(l)).slice(0, 2).join(" ‖ "));
-  // "Income After Total Tax" carries its note on every tab that shows it, and in print.
-  ok([r.overview, r.horizontal, r.vertical[2025], r.print].every(t => /Total income minus total tax \(Line 24\)\. Not take-home pay\./.test(t)), `${id}: "Not take-home pay" note on Overview, Horizontal, Vertical and print`);
-  ok(!/deductions below AGI|Below-AGI|Deduction Ratio/i.test(everything) && /AGI − Taxable Income \(% of total income\)/.test(r.vertical[2025]), `${id}: AGI − taxable income is named by its two terms`);
-}
-section("RENDER 9 — loss-year composition (Real Estate Investor demo, 2023) on the Horizontal chart, the Vertical chart and in print");
+section("TYPED — warnings persist on the report and in print; amounts unchanged");
 {
-  const r = await app.renderDemo("re-investor");
-  const v = r.vertical[2023];
-  const loss = /Other income: −\$15,000 \(not shown in the chart\)/;
-  const recon = /Entered total income \$86,700 = positive sources \$101,700 − losses \$15,000/;
-  ok(/Share of positive income sources entered/.test(r.horizontal) && /Losses are not included in these percentages\./.test(r.horizontal), "Horizontal: chart titled 'Share of positive income sources entered' with the losses note");
-  ok(/2023 — Other income: −\$15,000 \(not shown in the chart\)/.test(r.horizontal) && /2023 — Entered total income \$86,700 = positive sources \$101,700 − losses \$15,000/.test(r.horizontal), "Horizontal: 2023 loss listed in dollars with the reconciliation line");
-  ok(/entered total \$87K/.test(r.horizontal), "Horizontal: entered total income stays visible under the bar");
-  ok(/Share of positive income sources entered/.test(v) && loss.test(v) && recon.test(v), "Vertical 2023: same title, loss line and reconciliation");
-  ok(/Wages 99\.3%/.test(v), "Vertical 2023: Wages 99.3% of positive sources (101,000 ÷ 101,700)");
-  ok(/Share of positive income sources entered/.test(r.print) && /Other income: −\$15,000 \(not included in the shares\)/.test(r.print) && recon.test(r.print), "Print: same title, loss line and reconciliation");
-  ok(/Other income\nloss \(listed below\)|Other income loss \(listed below\)/.test(r.print), "Print: the negative component shows 'loss (listed below)' instead of a share");
-  ok(!/Wages 1[0-9]{2}\.[0-9]%/.test(r.print) && !/Other(?: income)? -[0-9.]+%/.test(r.print), "Print: no share computed against a net total (no 116.5% / −17.3%)");
-  const ret = await app.renderDemo("retiree");
-  ok(/2025 — Entered total income \$51,750; the income sources entered add up to \$28,750, a difference of \$23,000/.test(ret.horizontal), "Retiree 2025: components that do not add up show the plain difference", (ret.horizontal.match(/2025 — Entered[^\n]*/) ?? [""])[0]);
+  const s = await app.enter([{ year: 2025, fields: { totalIncome: "50000", adjustments: "0", agi: "48000", taxableIncome: "33000", totalTax: "4000" } }]);
+  ok(s.warnings.some((w) => /^2025: total income \$50,000 minus adjustments \$0/.test(w)), "entered $0 adjustments that do not reconcile → warning naming 2025", s.warnings.join(" | "));
+  ok(has(app.pageText(), "2025: total income $50,000 minus adjustments $0 is $50,000, but AGI was entered as $48,000") && has(app.pageText(), "$48,000"), "the warning stays on the dashboard; AGI is shown as entered");
+  ok(has(textOf(q(".tt-report")), "Entries to check") && has(textOf(q(".tt-report")), "but AGI was entered as $48,000"), "the warning is in the printed report");
+  const s2 = await app.enter([{ year: 2025, fields: { totalIncome: "50000", agi: "48000", taxableIncome: "33000", totalTax: "4000" } }]);
+  ok(s2.warnings.length === 0, "blank adjustments are not treated as $0 (no warning)");
+  await app.goPage("snapshot");
+  ok(has(app.pageText(), "Adjustments to income Line 10\nNot entered"), "Snapshot shows “Not entered” for blank adjustments", app.pageText().match(/Adjustments.*\n.*/)?.[0]);
 }
+
+section("TYPED — zero, negative and undefined values");
+{
+  await app.enter([{ year: 2025, fields: { totalIncome: "0", agi: "0", taxableIncome: "0", totalTax: "1000" } }]);
+  const t = app.pageText();
+  ok(has(t, "−$1,000") && has(t, "Total income is $0."), "zero total income: income after total tax −$1,000; ratio unavailable with its reason", t.slice(0, 500));
+  await app.goPage("snapshot");
+  ok(has(app.pageText(), "Taxable income is $0.") && !/NaN|Infinity|undefined/.test(app.pageText()), "taxable-income ratio unavailable with reason; no NaN/Infinity");
+  await app.enter([{ year: 2025, fields: { totalIncome: "-10000", agi: "-10000", taxableIncome: "0", totalTax: "500", otherIncome: "-12000", wagesTotal: "2000" } }]);
+  await app.goPage("snapshot");
+  const n = app.pageText();
+  ok(has(n, "Total income is negative.") && has(n, "−$10,500") && has(n, "a loss; not included in the shares"), "loss year: negative income allowed; loss listed separately", n.slice(0, 900));
+  await app.enter([{ year: 2025, fields: { totalIncome: "36150", agi: "36150", taxableIncome: "12525", totalTax: "0" } }]);
+  ok(has(app.pageText(), "0.0%") && has(app.pageText(), "$36,150"), "zero tax shows a valid 0.0% ratio");
+}
+
+section("TYPED — Form 1040-NR context survives edit, analysis and print");
+{
+  await app.enter([{ year: 2024, form: "1040-NR", fields: { totalIncome: "50000", agi: "50000", taxableIncome: "40000", totalTax: "7000", treatyExempt: "10000", necTax: "1000" } }]);
+  await app.goPage("snapshot");
+  const sn = app.pageText();
+  ok(has(sn, "Total effectively connected income") && has(sn, "Form 1040-NR line 9 reports effectively connected income."), "NR label and NR note on Snapshot");
+  ok(has(sn, "Treaty-exempt income (line 1k): $10,000 — not part of line 9") && has(sn, "$43,000") && has(sn, "14.0%"), "treaty and NEC amounts shown as context; line 9 − line 24 = $43,000; 14.0%", sn.slice(0, 800));
+  ok(has(textOf(q(".tt-report")), "Treaty-exempt income (not part of line 9): $10,000") && has(textOf(q(".tt-report")), "(included in line 24): $1,000"), "NR context in print");
+  await click(button("Edit data"));
+  await waitFor("#tt-step-title");
+  ok(q('input[data-field="treatyExempt"]').value === "10,000" && q('input[data-field="necTax"]').value === "1,000", "NR context fields keep their values after Edit data");
+}
+
+section("ENTRY — supported years and form lines do not follow the calendar");
+{
+  const s = await app.enter([{ year: 2025, fields: { totalIncome: "1", agi: "1", taxableIncome: "0", totalTax: "0" } }], { analyze: false });
+  ok(JSON.stringify(s.yearsOffered) === "[2025,2024,2023,2022,2021]", "years offered: 2025–2021, newest first", JSON.stringify(s.yearsOffered));
+  ok(has(s.wizardText, "Step 3 of 3 · Enter figures") && has(s.wizardText, "Income details (optional)") && has(s.wizardText, "Deduction and tax details (optional)"), "progress text and optional sections");
+  ok(has(s.wizardText, "Line 1z") && has(s.wizardText, "Line 6b") && has(s.wizardText, "Line 13b") && !has(s.wizardText, "Line 1a "), "2025 Form 1040 lines: 1z, 6b, 13b; no separate line 1a input");
+}
+
+// ───────────────────────── Every sample ─────────────────────────
+section("EVERY SAMPLE — wording, values and assumptions on every surface");
+for (const c of DEMO_CASES) {
+  await app.openSample(c.id);
+  const p = await app.capturePages();
+  const all = [p.overview, p.trends, ...Object.values(p.snapshot), p.insights, p.glossary, p.about, p.print, p.toolbar].join("\n");
+  const problems = wordingProblems(all);
+  ok(problems.length === 0, `${c.id}: no advice, cause, take-home, score, removed label or NaN on any surface`, problems.slice(0, 5).join(" || "));
+  const latest = c.years.find((y) => y.year === 2025).fields;
+  ok(has(p.overview, "$" + latest.totalIncome.toLocaleString("en-US")) && has(p.overview, "$" + latest.totalTax.toLocaleString("en-US")), `${c.id}: 2025 total income and line 24 rendered exactly`);
+  ok(has(p.about, c.note) && has(p.print, c.note), `${c.id}: sample assumptions visible in About and print`);
+  ok(c.years.every((y) => has(p.print, `${y.year} · Form ${y.formType} —`)), `${c.id}: print covers 2021–2025`);
+}
+{
+  await app.openSample("intl-student");
+  await app.goPage("insights");
+  const t = app.pageText();
+  ok(has(t, "The selected years include both Form 1040-NR and Form 1040.") , "mixed-form note on the NR → resident sample");
+  await click(button("Expand all"));
+  ok(has(app.pageText(), "Form 1040-NR in 2023 and Form 1040 in 2024: the income covered by those forms can differ"), "the 2024 card carries the reporting-basis note");
+  await app.openSample("retiree");
+  await app.goPage("snapshot");
+  const r = app.pageText();
+  ok(has(r, "Social Security benefits, taxable amount") && has(r, "$9,813") && has(r, "$6,000") && has(r, "Line 13b") && has(r, "$14,813") && has(r, "$1,205"), "retiree 2025 Snapshot: 6b $9,813, Schedule 1-A $6,000 (13b), taxable $14,813, tax $1,205");
+  await app.openSample("re-investor");
+  await app.goPage("snapshot");
+  await setSelect(q("#tt-snapshot-year"), "2023");
+  ok(has(app.pageText(), "Entered total income $86,700 = positive sources $101,700 − losses $15,000."), "rental loss year: loss listed and reconciled");
+  await app.goPage("about");
+  ok(has(app.pageText(), "does not establish positive cash flow"), "rental sample distinguishes taxable profit from cash flow");
+}
+
+section("PRIVACY — nothing sent, stored or put in a URL");
+{
+  ok(app.netLog.length === 0, "no fetch / XHR / beacon during any render", app.netLog.join(" | "));
+  const keys = [...new Set(app.storageWrites.map((w) => w.split("=")[0]))];
+  ok(keys.every((k) => k === "taxtobook-theme"), "only the theme preference is written to storage", keys.join(", "));
+  ok(app.historyUrls.every((u) => /^(\/|#(years|forms|figures|report))?$/.test(u) || u === "/"), "history URLs name views only", [...new Set(app.historyUrls)].join(" "));
+  const noise = [...new Set(app.consoleNoise)].filter((n) => !/act\(/.test(n));
+  ok(noise.length === 0, "no React warnings or errors in the console", noise.slice(0, 3).join(" | "));
+}
+
 await app.close();
 
-// Demo years must not move with the calendar. (Before the fix, rows were offsets from the most recent
-// tax year: unchanged on 2027-02-01, but relabelled 2022–2026 from 2027-03-01.)
-for (const date of ["2027-02-01T12:00:00", "2027-03-02T12:00:00", "2030-06-15T12:00:00"]) {
-  section(`RENDER 6 — demo years and Line 24 with today's date set to ${date.slice(0, 10)}`);
-  const future = await boot({ date });
-  for (const id of Object.keys(DEMO_LINE_24)) {
-    const r = await future.renderDemo(id);
-    const yearsShown = Object.keys(r.vertical).map(Number).sort((a, b) => a - b);
-    const wizYears = Object.keys(r.wizard.years).map(Number).sort((a, b) => a - b);
-    const line24 = DEMO_YEARS.map(y => num(r.wizard.years[y]?.totalTax));
-    ok(JSON.stringify(yearsShown) === JSON.stringify(DEMO_YEARS) && JSON.stringify(wizYears) === JSON.stringify(DEMO_YEARS) && /Tax years 2021–2025/.test(r.print),
-      `${id}: shows tax years 2021–2025`, `dashboard ${yearsShown.join(",")} / wizard ${wizYears.join(",")}`);
-    ok(JSON.stringify(line24) === JSON.stringify(DEMO_LINE_24[id]), `${id}: Line 24 unchanged (${DEMO_LINE_24[id].join(" / ")})`, line24.join(" / "));
-  }
-  await future.close();
+section("CLOCK — supported years with today set to 2030");
+{
+  const late = await boot({ date: "2030-06-01T12:00:00Z" });
+  const s = await late.enter([{ year: 2025, fields: { totalIncome: "1", agi: "1", taxableIncome: "0", totalTax: "0" } }], { analyze: false });
+  ok(JSON.stringify(s.yearsOffered) === "[2025,2024,2023,2022,2021]", "2030 clock: still 2021–2025, no 2026+ year", JSON.stringify(s.yearsOffered));
+  await late.close();
 }
 
 console.log(`\n${"═".repeat(60)}\nFOCUSED RESULTS: ${pass} passed, ${fail} failed\n${"═".repeat(60)}`);

@@ -1,0 +1,208 @@
+# Implementation review — 27 November 2026
+
+Implementation of the TaxToBook handoff of 27 November 2026 (reviewed snapshot `3f67020`). The local
+checkout was byte-identical to that snapshot before work began (SHA-256 of `package.json`, `CLAUDE.md`,
+`src/TaxVista_Step1.jsx`, `src/utils/calculateMetrics.js`, `tests/app-mirror.js`, `tests/reference-tax.js`
+matched `review-baseline.json`). Nothing was committed, pushed or deployed.
+
+## Baseline before changes
+
+| Command | Result |
+| --- | --- |
+| `node tests/fuzz.js` | exit 0 |
+| `node tests/review.js` | exit 0 (exact checks for W-2 and family samples only) |
+| `node tests/run_synthetic_tests.js` | 45 passed |
+| `node tests/focused.js` | 307 passed |
+| `npm run build` | exit 0, one ~720 kB chunk with the >500 kB warning |
+| `npm run lint` | exit 1, 16 errors in three test files |
+
+These match the handoff's observations.
+
+## What changed
+
+### Calculations and data (audit M01–M05, T01–T05, D01–D05)
+- **M01** Annualized change uses elapsed calendar years: $50,000 (2021) → $100,000 (2025) is 18.9%/year
+  over 4 years, not 100%. Same rule for income after total tax, labels, glossary, screen and print.
+- **M02** One view model (`src/utils/deriveReport.js`) serves Overview, Trends, Insights and print;
+  deselected years disappear from every narrative, card, chart, table and the default report.
+- **M03** Negative taxable income and negative total tax are hard errors; every ratio requires a
+  positive denominator in the pure functions as well.
+- **M04** Comparisons name the actual earlier year and interval ("Compared with 2021 · 4-year interval");
+  "prior year" / "YoY" are never used.
+- **M05** Exact-dollar summaries; changes computed from unrounded values; rates in sentences to two
+  decimals; calculation details to four.
+- **T01–T03** The 35 corrected fictional records replace the samples (`src/data/demoCases.js`, generated
+  from `tests/fixtures/demo-corrections.json`), with visible assumptions on screen and in print.
+- **T04** The standard-or-itemized line is the neutral "Deduction reported on return".
+- **T05** Supported years are an explicit registry (2021–2025); the calendar enables nothing.
+- **D01** Full line-9 components: wages/earned income (1, 1a or 1z), NR 2021 scholarships 1b, IRA 4b,
+  pensions 5b, taxable Social Security 6b, with year/form line numbers from the verified map.
+- **D02** NR treaty-exempt income and NEC tax are carried through entry, analysis, Snapshot and print, never
+  added to line 9 or line 24.
+- **D03** Strict parser (`src/utils/parseMoney.js`): commas, `$`, parentheses, Unicode minus, up to two
+  decimals; rejects trailing text, bad grouping, scientific notation, Infinity/NaN, unsafe magnitudes.
+  Malformed text is kept as typed and blocks analysis.
+- **D04** Blank adjustments are not zero; warnings name the year and fields and persist on the dashboard,
+  in Insights/Snapshot and in print.
+- **D05** Missing components show "Not entered" and have no share; losses are listed separately;
+  composition is not compared across years unless complete and reconciled.
+
+### Presentation and interaction (U01–U06, P2)
+- New pages and labels: Overview, Trends, Year Snapshot, Insights, Glossary, About this report.
+- Insights newest first (2025 → 2021), newest expanded, others collapsed, "Expand all / Collapse older
+  years"; print expands everything.
+- Sidebar ≥1024px with real year checkboxes ("All years", "Clear to latest", at least one stays selected);
+  below 1024px a Page select and "Years · N selected" disclosure.
+- Glossary examples follow the Snapshot year (U02); labelled search with the alias "effective tax rate".
+- Native buttons, checkboxes, radios and labelled inputs; skip link; focus moved to the page title on
+  navigation; click/keyboard disclosures with `aria-expanded`; accessible print dialog with focus trap,
+  Escape and focus return (U03).
+- "Edit data" opens populated Step 3 after a sample or a manual analysis; browser back/forward move
+  between in-memory views; URLs carry view names only (U04).
+- Tokens, typography and layouts from the design specification; distinct line styles; 100% stacked
+  source bars; "View data" tables for every chart (U05).
+- "Print / Save PDF" with a scope dialog and browser-neutral guidance; `TaxToBook_Financial_Story_<years>`
+  title while printing, restored afterwards (U06).
+- Styles moved from an embedded template string to `src/styles/taxToBook.css`.
+
+### Quality (Q01)
+- Lint: Node globals scoped to `tests/**` and config files; no rule disabled globally. 0 errors.
+- Bundle: the report pages and Recharts load on demand (`React.lazy`). Entry chunk 265.3 kB
+  (gzip 78.8 kB), report chunk 422.1 kB (gzip 120.8 kB). The >500 kB warning no longer appears.
+- `tests/app-mirror.js` (a copy of production logic, including the wrong CAGR) is removed; every suite
+  imports production modules and uses independent expected values.
+
+## Verification performed (final run)
+
+| Command | Result |
+| --- | --- |
+| `node tests/regression.js` | 281 passed, 0 failed — all 21 parser cases, all 20 calculation scenarios, 10 form maps, 35 sample records (fields and reconciliation), 42 supplied IRS Tax Table rows |
+| `node tests/run_synthetic_tests.js` | 399 passed, 0 failed — 8 scenarios plus gap variants |
+| `node tests/review.js` | 232 passed, 0 failed — line 24 of all 35 samples recomputed independently and matched exactly |
+| `node tests/fuzz.js` | all assertions passed — 5,000 seeded households + 30 edge cases (also seed 7, 2,000 households) |
+| `node tests/focused.js` (PowerShell) | 116 passed, 0 failed — real app in jsdom, including a 2030 clock |
+| `npm run lint` | exit 0 |
+| `npm run build` | exit 0, no chunk-size warning |
+| `tests/browser-check.mjs` against `vite preview` | all checks passed (details below) |
+
+### Real-browser checks (Playwright, headless Chromium)
+- 1440, 1024, 768, 390 and 320 px in light and dark themes, every page: no page-level horizontal
+  overflow; sidebar only at ≥1024 px. *Corrected in the follow-up below:* the target check at this stage
+  only failed targets under 44 px in both dimensions, and it missed three undersized targets.
+- 640 px at device scale 2 with reduced motion: no overflow. *This was not a browser-zoom check; real
+  200% zoom is recorded in the follow-up below.*
+- Text contrast measured on about 50–140 rendered text elements per page at 1440 and 390 px: minimum
+  5.52:1 in light, 7.36:1 in dark; none below 4.5:1.
+- Keyboard: first Tab stop is the skip link, which moves focus to the page title; the print dialog keeps
+  focus inside, closes on Escape and returns focus to the Print button; a focused field is not hidden
+  under the sticky toolbar.
+- Print: PDFs generated in Letter and A4 for light and dark themes (4 pages each). Only the light Letter
+  PDF was inspected page by page at this stage. *Corrected in the follow-up below:* the dark-theme PDFs
+  printed dark page margins when background graphics were on, and two page breaks were poor.
+- Network: requests went only to the local server and Google Fonts; no request, storage entry or URL
+  contained an entered figure. The only console error is the 404 for `/_vercel/insights/script.js`, which
+  exists only on the deployed site.
+- Screens inspected visually: landing, all three entry steps (with errors), every dashboard page for the
+  W-2, NR → resident and rental samples, mobile and dark variants, and the print rendering.
+
+## Follow-up — readability and verification (27 November 2026, second batch)
+
+### Changes
+- **Year Snapshot → Return figures** has its own classes (`tt-return-figures`, `tt-rf-*` in
+  `src/components/Pages.jsx` and `src/styles/taxToBook.css`). Values: 20 px at ≥768 px, 18 px below,
+  weight 700, tabular numerals, right aligned, main text color. Labels 16 px; form references and notes
+  14 px. Rows wrap: a long label or value moves the value under its label instead of squeezing it; only an
+  amount wider than the whole card may break. Calculation details and print typography are unchanged.
+- **Target-size check corrected** (`tests/browser-check.mjs`): buttons, links, form controls and
+  disclosure controls now fail when either dimension is under 44 px; a checkbox or radio is measured by
+  its clickable label. The landing page, sample chooser and all three entry steps are measured too. The
+  corrected check found three undersized targets, all fixed: the inline "Sample assumptions" link in the
+  sample banner (153×23) and the inline "Definition" link on Overview (66×21) now sit on their own line
+  as 44 px targets (the latter reads "Definition of income after total tax"); the year buttons in the
+  By-year table went from 36 to 44 px high. **No intentional exceptions remain.**
+- **Print fixes found by inspecting every PDF page:** the dark theme's `color-scheme: dark` painted the
+  page margins dark in PDFs printed with background graphics (print now forces a light color scheme);
+  the last bullet of the sample assumptions was orphaned on its own A4 page, and the note under the
+  figures table was separated from the table in the dark Letter PDF (both blocks are now kept on one page).
+- `browser-check.mjs` also checks the Return figures panel, real browser zoom and white PDF margins, and
+  renders every PDF page when `PDFJS_DIR` is set.
+
+### Results (final run)
+| Check | Result |
+| --- | --- |
+| `regression.js` / `run_synthetic_tests.js` / `review.js` | 281 / 399 / 232 passed, 0 failed |
+| `fuzz.js` | all assertions passed (5,000 households + 30 edge cases) |
+| `focused.js` (PowerShell) | 116 passed, 0 failed |
+| `npm run lint` / `npm run build` | exit 0 / exit 0, no chunk-size warning |
+| `browser-check.mjs` | all checks passed: 100 layout runs (1440, 1024, 768, 390, 320 px × light/dark × landing, sample chooser, entry steps and six pages); 0 undersized targets; 0 overflow; contrast unchanged (no text below its minimum) |
+| Return figures panel | 32 runs: 1440, 768, 390, 320 px × light/dark × a sample (2025 Form 1040, 2023 Form 1040-NR) and a synthetic long case (2025: $9,876,543,210.55 amounts, blank optional fields, taxable income $0 so the ratio shows "—" with "Taxable income is $0."; 2024 Form 1040-NR: −$12,345,678.90 with treaty and NEC amounts). Every value 20 px (1440, 768) or 18 px (390, 320), weight 700, tabular, right aligned, never clipped, wrapped or overlapping its label; labels 16 px, references and notes 14 px |
+| Real 200% zoom | Installed Chrome (new headless) with the profile's default page zoom set to 200% — the browser's own zoom, not `deviceScaleFactor`. 1280×900 window → devicePixelRatio 2, 629 CSS px. Landing and all six pages for the W-2 sample and the long case: 0 overflow, 0 undersized targets, mobile navigation shown, panel values 18 px |
+| PDFs | Letter and A4 × light (W-2 sample) and dark (NR → resident sample): 4 pages each; all 16 pages rendered with pdf.js and inspected visually; white margins on every page; no clipping or missing content; year blocks, the figures table with its note, and the sample assumptions each kept on one page |
+
+Screenshots of Year Snapshot and Insights (desktop, phone, dark, 200% zoom, long-amount panels) are in
+`docs/screenshots/2026-11-27/`. Playwright's own full-page capture crops pages under browser zoom, so the
+zoom screenshots use a DevTools-protocol capture.
+
+### Still not performed
+- No screen-reader session; no Safari or Firefox; the deployed site was not exercised.
+- Real zoom was checked in Chrome only, at one window size (1280×900).
+- Observation, not changed in this batch: a 1040-NR entry with NEC tax larger than total tax is
+  accepted without a warning, although NEC tax is part of line 24.
+
+## Sample data versus independent recomputation
+
+No discrepancy was found. `tests/review.js` recomputes, from the stated assumptions with
+`tests/reference-tax.js` (IRS tables and parameters): standard deductions (including the age-65
+addition), taxable Social Security (2023 $5,100; 2024 $8,835; 2025 $9,813), SE tax, its deductible half and
+the QBI deduction for the freelancer, the 2023 NIIT of $794, the child tax credit on line 19, and the Tax
+Table / rate-schedule / preferential-worksheet tax. All 35 line-24 amounts match the fixture exactly.
+Twenty line-24 amounts differ from the previous samples; most reflect the Tax Table method, and some
+reflect the revised fictional scenarios (NR simplification, retiree, freelancer QBI). They are not
+findings about real returns.
+
+## Decisions and deviations to note
+
+1. **Tax-rate change uses line 24 ÷ line 9.** The old rule (v2.0: change in total tax ÷ taxable income)
+   is superseded by the handoff's choice of line 24 ÷ line 9 as the primary ratio, with the label
+   changed to "Change in tax / total income". The taxable-income ratio remains in tables and details.
+2. **Mobile header is not sticky below 1024 px.** With the Page select and Years control it is 155–284 px
+   tall; sticky, it would cover up to a third of a phone screen. At ≥1024 px it is sticky (69–72 px).
+3. **Both years $0 tax.** Instead of "0.00% … the change was 0.00 percentage points" the sentence reads
+   "Total tax was $0 in both 2022 and 2023." An exact non-zero tie reads "… unchanged from 2022."
+4. **Insights compare core totals only.** No composition sentence is generated, which satisfies the rule
+   that shares are compared only when complete and reconciled.
+5. **Glossary adds "Percentage points".** It is an extra educational term, not personalized.
+6. **Print chart** uses the same Recharts component at a fixed width so it renders without a measured
+   container.
+7. **Removed:** income-trend labels ("Rapidly rising income" …), peak and capital-gain-share sentences,
+   year-over-year observation sentences, tag rows, the "Effective Tax Rate" label, the $10,000 growth
+   suppression, and the test-count statement in About.
+
+## Remaining limitations
+
+- No screen-reader session (NVDA, VoiceOver) was run; accessibility was checked through semantics,
+  keyboard paths and measured contrast.
+- Real 200% browser zoom was checked in Chrome only (see the follow-up).
+- Only Chromium was used; Safari and Firefox layouts and their print engines were not checked.
+- The deployed site and Vercel analytics were not exercised; what the analytics script sends was not
+  observed (unchanged from the earlier evidence).
+- Recharts tooltips are supplemental; every value is also in the "View data" tables.
+
+## Files
+
+Changed: `CLAUDE.md`, `README.md`, `eslint.config.js`, `index.html`, `package.json`, `src/main.jsx`,
+`src/TaxVista_Step1.jsx`, `src/utils/calculateMetrics.js`, `tests/focused.js`, `tests/fuzz.js`,
+`tests/render-demos.js`, `tests/render-harness.js`, `tests/review.js`, `tests/run_synthetic_tests.js`,
+`tests/review-report.md` (marked historical). Removed: `tests/app-mirror.js`.
+
+Added: `src/components/` (Entry, Dashboard, Pages, charts, common, ReportPrint), `src/content/`
+(reportCopy, glossary, pages), `src/data/` (returnLineMap, fields, demoCases), `src/styles/taxToBook.css`,
+`src/utils/` (parseMoney, validateReturn, deriveReport, format, palette, compositionText),
+`tests/fixtures/` (regression-cases, form-line-map, demo-corrections, irs-tax-table-rows,
+demo-before-after.csv), `tests/regression.js`, `tests/wording.js`, `tests/browser-check.mjs`,
+`docs/sources.md`, `docs/screenshots/2026-11-27/` (follow-up screenshots), `docs/design-references/` (the three supplied SVG layouts and their README; the
+PNG copies were not kept), this file.
+
+Untouched: `src/App.jsx`, `src/App.css`, `src/index.css` (not imported), `src/assets/`, `public/`,
+`test-data/`, `tests/reference-tax.js`, `tests/synthetic_scenarios.json`, and the untracked
+`tests/baseline-*`, `tests/evidence-2026-11-12/`, `tests/astra-packet.md`, `taxtobook-evidence-2026-11-12.zip`.

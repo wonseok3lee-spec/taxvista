@@ -1,3 +1,5 @@
+> **Historical (October 2026).** This report describes the app before v3.0. Its findings were superseded by the 2026-11-27 changes; see `docs/implementation-review-2026-11-27.md`.
+
 # TaxVista — Robustness Fuzz and Plausibility Review
 
 **Date:** 2026-10-18 · **Code under review:** commit `75511ba` (`src/utils/calculateMetrics.js`, multi-year logic in `src/TaxVista_Step1.jsx`) · Findings below describe the state at `75511ba`; **Section 0 records what has since been fixed.**

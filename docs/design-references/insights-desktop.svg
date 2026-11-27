@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1216" viewBox="0 0 1440 1216"><rect width="100%" height="100%" fill="#F5F7F6"/>
+<rect x="0" y="0" width="1440" height="80" rx="0" fill="#FFFFFF" stroke="#DCE5DF"/>
+<text x="32" y="22" dominant-baseline="text-before-edge" text-anchor="start" font-family="Georgia, serif" font-size="24" font-weight="700" fill="#246B45">TAX to BOOK</text>
+<text x="288" y="29" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" fill="#53645B">Financial Story Report</text>
+<rect x="1032" y="18" width="118" height="44" rx="8" fill="#FFFFFF" stroke="#758A7E"/>
+<text x="1091.0" y="30" dominant-baseline="text-before-edge" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#17251D">Edit data</text>
+<rect x="1162" y="18" width="190" height="44" rx="8" fill="#246B45" stroke="#246B45"/>
+<text x="1257.0" y="30" dominant-baseline="text-before-edge" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">Print / Save PDF</text>
+<rect x="1364" y="18" width="44" height="44" rx="8" fill="#FFFFFF" stroke="#758A7E"/>
+<text x="1386.0" y="30" dominant-baseline="text-before-edge" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#17251D">◐</text>
+<rect x="32" y="104" width="224" height="1080" rx="12" fill="#FFFFFF" stroke="#DCE5DF"/>
+<text x="60" y="136" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" fill="#53645B">Overview</text>
+<text x="60" y="188" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" fill="#53645B">Trends</text>
+<text x="60" y="240" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" fill="#53645B">Year Snapshot</text>
+<rect x="44" y="280" width="200" height="44" rx="8" fill="#EEF4F0" stroke="#EEF4F0"/>
+<rect x="44" y="290" width="3" height="24" rx="1" fill="#246B45" stroke="#246B45"/>
+<text x="60" y="292" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#246B45">Insights</text>
+<text x="60" y="344" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" fill="#53645B">Glossary</text>
+<text x="60" y="396" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" fill="#53645B">About this report</text>
+<line x1="52" y1="460" x2="236" y2="460" stroke="#DCE5DF" stroke-width="1"/>
+<text x="56" y="486" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="700" fill="#17251D">Compare years</text>
+<text x="56" y="515" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">Used in Overview,</text>
+<text x="56" y="537" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">Trends and Insights.</text>
+<rect x="56" y="581" width="20" height="20" rx="4" fill="#246B45" stroke="#246B45"/>
+<text x="60" y="582" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">✓</text>
+<text x="92" y="580" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" fill="#17251D">2025</text>
+<rect x="56" y="625" width="20" height="20" rx="4" fill="#246B45" stroke="#246B45"/>
+<text x="60" y="626" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">✓</text>
+<text x="92" y="624" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" fill="#17251D">2024</text>
+<rect x="56" y="669" width="20" height="20" rx="4" fill="#246B45" stroke="#246B45"/>
+<text x="60" y="670" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">✓</text>
+<text x="92" y="668" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" fill="#17251D">2023</text>
+<rect x="56" y="713" width="20" height="20" rx="4" fill="#246B45" stroke="#246B45"/>
+<text x="60" y="714" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">✓</text>
+<text x="92" y="712" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" fill="#17251D">2022</text>
+<rect x="56" y="757" width="20" height="20" rx="4" fill="#246B45" stroke="#246B45"/>
+<text x="60" y="758" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#FFFFFF">✓</text>
+<text x="92" y="756" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" fill="#17251D">2021</text>
+<text x="56" y="817" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#246B45">All years</text>
+<text x="56" y="850" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">Clear to latest</text>
+<text x="56" y="1072" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">Figures stay in your</text>
+<text x="56" y="1095" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">browser.</text>
+<text x="288" y="115" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="30" font-weight="700" fill="#17251D">Insights</text>
+<text x="288" y="160" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" fill="#53645B">Comparing 2021–2025 · 5 selected years</text>
+<text x="1408" y="160" dominant-baseline="text-before-edge" text-anchor="end" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="700" fill="#246B45">Expand all</text>
+<rect x="288" y="202" width="1120" height="176" rx="12" fill="#FFFFFF" stroke="#DCE5DF"/>
+<text x="312" y="224" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="20" font-weight="700" fill="#17251D">Multi-year summary</text>
+<text x="1384" y="228" dominant-baseline="text-before-edge" text-anchor="end" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">2021 → 2025</text>
+<text x="312.0" y="268" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">Total income</text>
+<text x="312.0" y="293" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="28" font-weight="700" fill="#246B45">+27.5%</text>
+<text x="669.3333333333333" y="268" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">Income after total tax</text>
+<text x="669.3333333333333" y="293" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="28" font-weight="700" fill="#17251D">+26.7%</text>
+<text x="1026.6666666666665" y="268" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">Total tax</text>
+<text x="1026.6666666666665" y="293" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="28" font-weight="700" fill="#17251D">+34.8%</text>
+<text x="312" y="346" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">4 elapsed years · Annualized income change: +6.3% per year</text>
+<rect x="288" y="402" width="1120" height="310" rx="12" fill="#FFFFFF" stroke="#DCE5DF"/>
+<rect x="288" y="414" width="4" height="50" rx="2" fill="#246B45" stroke="#246B45"/>
+<text x="312" y="424" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="24" font-weight="700" fill="#17251D">2025</text>
+<rect x="393" y="425" width="64" height="27" rx="6" fill="#EEF4F0" stroke="#EEF4F0"/>
+<text x="425" y="430" dominant-baseline="text-before-edge" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="700" fill="#246B45">Latest</text>
+<text x="474" y="431" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">Form 1040 · Compared with 2024</text>
+<line x1="1370" y1="438" x2="1374" y2="442" stroke="#53645B" stroke-width="2"/>
+<line x1="1374" y1="442" x2="1378" y2="438" stroke="#53645B" stroke-width="2"/>
+<text x="312" y="481" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">Total income</text>
+<text x="312" y="507" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="30" font-weight="700" fill="#17251D">$70,480</text>
+<text x="664" y="481" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">Total tax</text>
+<text x="664" y="507" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="30" font-weight="700" fill="#17251D">$6,954</text>
+<text x="1016" y="481" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">Tax / total income</text>
+<text x="1016" y="507" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="30" font-weight="700" fill="#17251D">9.9%</text>
+<line x1="312" y1="557" x2="1384" y2="557" stroke="#DCE5DF" stroke-width="1"/>
+<text x="312" y="581" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="400" fill="#17251D">Total income increased $5,060 (7.7%) from 2024.</text>
+<text x="312" y="613" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="400" fill="#17251D">Tax / total income rose from 9.53% to 9.87% (+0.34 percentage points).</text>
+<text x="312" y="665" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="700" fill="#246B45">How this was calculated</text>
+<line x1="532" y1="672" x2="536" y2="676" stroke="#53645B" stroke-width="2"/>
+<line x1="536" y1="676" x2="532" y2="680" stroke="#53645B" stroke-width="2"/>
+<rect x="288" y="732" width="1120" height="80" rx="12" fill="#FFFFFF" stroke="#DCE5DF"/>
+<text x="312" y="750" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="20" font-weight="700" fill="#17251D">2024</text>
+<text x="312" y="780" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">Compared with 2023</text>
+<text x="666" y="761" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="700" fill="#17251D">Income  $65,420</text>
+<text x="980" y="762" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" fill="#53645B">Total tax  $6,235</text>
+<line x1="1372" y1="769" x2="1376" y2="773" stroke="#53645B" stroke-width="2"/>
+<line x1="1376" y1="773" x2="1372" y2="777" stroke="#53645B" stroke-width="2"/>
+<rect x="288" y="828" width="1120" height="80" rx="12" fill="#FFFFFF" stroke="#DCE5DF"/>
+<text x="312" y="846" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="20" font-weight="700" fill="#17251D">2023</text>
+<text x="312" y="876" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">Compared with 2022</text>
+<text x="666" y="857" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="700" fill="#17251D">Income  $61,380</text>
+<text x="980" y="858" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" fill="#53645B">Total tax  $5,763</text>
+<line x1="1372" y1="865" x2="1376" y2="869" stroke="#53645B" stroke-width="2"/>
+<line x1="1376" y1="869" x2="1372" y2="873" stroke="#53645B" stroke-width="2"/>
+<rect x="288" y="924" width="1120" height="80" rx="12" fill="#FFFFFF" stroke="#DCE5DF"/>
+<text x="312" y="942" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="20" font-weight="700" fill="#17251D">2022</text>
+<text x="312" y="972" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">Compared with 2021</text>
+<text x="666" y="953" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="700" fill="#17251D">Income  $58,340</text>
+<text x="980" y="954" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" fill="#53645B">Total tax  $5,600</text>
+<line x1="1372" y1="961" x2="1376" y2="965" stroke="#53645B" stroke-width="2"/>
+<line x1="1376" y1="965" x2="1372" y2="969" stroke="#53645B" stroke-width="2"/>
+<rect x="288" y="1020" width="1120" height="80" rx="12" fill="#FFFFFF" stroke="#DCE5DF"/>
+<text x="312" y="1038" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="20" font-weight="700" fill="#17251D">2021</text>
+<text x="312" y="1068" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">No earlier selected year</text>
+<text x="666" y="1049" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="700" fill="#17251D">Income  $55,300</text>
+<text x="980" y="1050" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="400" fill="#53645B">Total tax  $5,159</text>
+<line x1="1372" y1="1057" x2="1376" y2="1061" stroke="#53645B" stroke-width="2"/>
+<line x1="1376" y1="1061" x2="1372" y2="1065" stroke="#53645B" stroke-width="2"/>
+<text x="288" y="1149" dominant-baseline="text-before-edge" text-anchor="start" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="400" fill="#53645B">Based on the figures entered. Income after total tax is not take-home pay.</text>
+</svg>

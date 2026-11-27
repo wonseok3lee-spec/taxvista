@@ -1,0 +1,447 @@
+#!/usr/bin/env node
+// tests/browser-check.mjs — real-browser checks (Playwright + headless Chromium) of a running build.
+//
+//   npm run build && npx vite preview --port 4173
+//   PW_DIR=<folder containing node_modules/playwright> node tests/browser-check.mjs http://localhost:4173/ <outDir>
+//
+// Playwright is not a project dependency; PW_DIR points at any local install of it. Only fictional
+// samples and synthetic figures are used.
+//
+// Checks, written to <outDir>/results.json, with screenshots and PDFs beside it:
+//   • widths 1440, 1024, 768, 390, 320 in light and dark: landing, sample chooser, the three entry steps
+//     and every report page render, no page-level horizontal overflow, sidebar only at ≥1024px, and
+//     every button, link, form control and disclosure control is at least 44px wide AND 44px high
+//     (checkboxes and radios are measured by their clickable label)
+//   • Year Snapshot → Return figures at 1440, 768, 390 and 320 in both themes, for a sample, a case with
+//     very long amounts and an unavailable ratio, and a Form 1040-NR loss year: value 20px (≥768px) or
+//     18px, weight 700, tabular numerals, right aligned, main text color, never clipped, wrapped or
+//     overlapping its label; labels 16px, form references and notes 14px
+//   • real 200% browser zoom (installed Chrome, profile default zoom level, 1280px window) with reduced
+//     motion; skipped and reported when Chrome is not installed
+//   • every PDF page rendered to PNG when PDFJS_DIR points at a pdfjs-dist build folder
+//   • text contrast measured on rendered elements (normal text ≥ 4.5:1, large text ≥ 3:1)
+//   • keyboard: skip link first; print dialog opens, traps focus, closes on Escape and restores focus
+//   • print: PDFs in Letter and A4 (page counts), print-media screenshots in both themes
+//   • network: no request carries an entered figure; requests other than the page's own files listed
+
+import { createRequire } from "node:module";
+import { mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import path from "node:path";
+
+const [base, outDir] = process.argv.slice(2);
+if (!base || !outDir || !process.env.PW_DIR) {
+  console.error("usage: PW_DIR=<playwright install> node tests/browser-check.mjs <baseUrl> <outDir>");
+  process.exit(2);
+}
+const require = createRequire(path.join(process.env.PW_DIR, "package.json"));
+const { chromium } = require("playwright");
+mkdirSync(outDir, { recursive: true });
+
+const PAGES = { overview: "Overview", trends: "Trends", snapshot: "Year Snapshot", insights: "Insights", glossary: "Glossary", about: "About this report" };
+const results = { base, startedAt: new Date().toISOString(), layout: [], contrast: [], keyboard: [], print: [], network: [], consoleErrors: [], failures: [] };
+const failIf = (cond, msg) => { if (cond) results.failures.push(msg); };
+
+const browser = await chromium.launch();
+
+async function newPage({ width, height = 900, theme = "light", scale = 1, reducedMotion = "no-preference" }) {
+  const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion });
+  const page = await ctx.newPage();
+  await page.addInitScript((t) => { try { localStorage.setItem("taxtobook-theme", t); } catch { /* ignore */ } }, theme);
+  await page.addInitScript(() => { window.print = () => { window.__printed = (window.__printed ?? 0) + 1; }; });
+  page.on("console", (m) => { if (m.type() === "error") results.consoleErrors.push(`${width}px ${theme}: ${m.text()}`); });
+  page.on("pageerror", (e) => results.consoleErrors.push(`${width}px ${theme}: pageerror ${e.message}`));
+  page.on("request", (r) => results.network.push({ url: r.url(), method: r.method(), post: r.postData() ?? null }));
+  return { ctx, page };
+}
+
+async function openSample(page, id = "w2-employee") {
+  await page.goto(base);
+  await page.getByRole("button", { name: "Try a sample" }).click();
+  await page.locator("#tt-sample-select").selectOption(id);
+  await page.getByRole("button", { name: "Open sample" }).click();
+  await page.waitForSelector("#tt-page-title");
+}
+
+async function goPage(page, id, width) {
+  if (width < 1024) await page.locator("#tt-page-select").selectOption(id);
+  else await page.locator(".tt-nav").getByRole("button", { name: PAGES[id], exact: true }).click();
+  await page.waitForTimeout(150);
+}
+
+async function enterCase(page, entries) {
+  await page.goto(base);
+  await page.getByRole("button", { name: "Start with my figures" }).click();
+  for (const e of entries) await page.locator(".tt-year-choices label", { hasText: String(e.year) }).click();
+  await page.getByRole("button", { name: "Next: choose forms" }).click();
+  for (const e of entries) if (e.form) await page.locator(`input[name="form-${e.year}"][value="${e.form}"]`).check();
+  await page.getByRole("button", { name: "Next: enter figures" }).click();
+  for (const e of entries) {
+    await page.locator(".tt-year-tab", { hasText: String(e.year) }).click();
+    { const closed = page.locator("details:not([open]) > summary"); while (await closed.count()) await closed.first().click(); }
+    for (const [k, v] of Object.entries(e.fields)) { const i = page.locator(`input[data-field="${k}"]`); await i.fill(v); await i.blur(); }
+  }
+  await page.getByRole("button", { name: "Analyze", exact: true }).click();
+  await page.waitForSelector("#tt-page-title");
+}
+
+// Synthetic cases for the Return figures panel (fictional figures only).
+const LONG_CASE = [
+  { year: 2025, fields: { totalIncome: "9,876,543,210.55", agi: "9,876,543,210.55", reportedDeduction: "9,876,543,210.55", totalDeductions: "9,876,543,210.55", taxableIncome: "0", totalTax: "1,234,567,890.12" } },
+  { year: 2024, form: "1040-NR", fields: { totalIncome: "-12,345,678.90", agi: "-12,345,678.90", taxableIncome: "0", totalTax: "0", treatyExempt: "123,456,789", necTax: "98,765.43" } },
+];
+
+const panel = (page) => page.evaluate(() => {
+  const card = document.querySelector(".tt-return-figures");
+  if (!card) return null;
+  const cr = card.getBoundingClientRect();
+  const cs = (e) => (e ? getComputedStyle(e) : null);
+  const textColor = getComputedStyle(document.body).color;
+  return [...card.querySelectorAll(".tt-rf-row")].map((row) => {
+    const dt = row.querySelector("dt"), dd = row.querySelector("dd");
+    const v = row.querySelector(".tt-rf-value"), l = row.querySelector(".tt-rf-label"), ref = row.querySelector(".tt-rf-ref"), n = row.querySelector(".tt-rf-note");
+    const vr = v.getBoundingClientRect(), tr = dt.getBoundingClientRect(), dr = dd.getBoundingClientRect();
+    return {
+      label: l.textContent, value: v.textContent, note: n?.textContent ?? null,
+      valueSize: parseFloat(cs(v).fontSize), weight: cs(v).fontWeight, numerals: cs(v).fontVariantNumeric, align: cs(v).textAlign,
+      valueColorIsText: cs(v).color === textColor,
+      labelSize: parseFloat(cs(l).fontSize), refSize: parseFloat(cs(ref).fontSize), noteSize: n ? parseFloat(cs(n).fontSize) : null,
+      clipped: v.scrollWidth > v.clientWidth + 1 || vr.right > cr.right + 0.5 || vr.left < cr.left - 0.5,
+      overlap: !(dr.left >= tr.right - 0.5 || dr.top >= tr.bottom - 0.5 || tr.top >= dr.bottom - 0.5),
+      valueLines: Math.round(vr.height / parseFloat(cs(v).lineHeight)),
+    };
+  });
+});
+
+function checkPanel(rows, label, width) {
+  if (!rows) { results.failures.push(`${label}: Return figures panel not found`); return; }
+  const want = width >= 768 ? 20 : 18;
+  for (const r of rows) {
+    const id = `${label} "${r.label}" = ${r.value}`;
+    failIf(r.valueSize !== want, `${id}: value ${r.valueSize}px, expected ${want}px`);
+    failIf(r.weight !== "700" || !/tabular-nums/.test(r.numerals) || r.align !== "right", `${id}: value weight/numerals/alignment ${r.weight} ${r.numerals} ${r.align}`);
+    failIf(!r.valueColorIsText, `${id}: value is not the main text color`);
+    failIf(r.labelSize !== 16 || r.refSize !== 14 || (r.noteSize != null && r.noteSize !== 14), `${id}: label ${r.labelSize}px, reference ${r.refSize}px, note ${r.noteSize}px`);
+    failIf(r.clipped, `${id}: value clipped`);
+    failIf(r.overlap, `${id}: value overlaps its label`);
+    failIf(r.valueLines > 1, `${id}: value wraps onto ${r.valueLines} lines`);
+  }
+}
+
+async function measureEntry(page, width, theme) {
+  await page.goto(base);
+  await page.getByRole("button", { name: "Start with my figures" }).click();
+  const step = async (name) => {
+    const m = await measure(page);
+    results.layout.push({ width, theme, page: name, ...m });
+    failIf(m.overflow > 0, `${width}px ${theme} ${name} overflows by ${m.overflow}px`);
+    failIf(m.smallTargets.length > 0, `${width}px ${theme} ${name}: targets under 44px: ${m.smallTargets.slice(0, 4).join("; ")}`);
+  };
+  await step("entry-years");
+  await page.locator(".tt-year-choices label", { hasText: "2025" }).click();
+  await page.locator(".tt-year-choices label", { hasText: "2021" }).click();
+  await page.getByRole("button", { name: "Next: choose forms" }).click();
+  await step("entry-forms");
+  await page.locator(`input[name="form-2021"][value="1040-NR"]`).check();
+  await page.getByRole("button", { name: "Next: enter figures" }).click();
+  { const closed = page.locator("details:not([open]) > summary"); while (await closed.count()) await closed.first().click(); }
+  await step("entry-figures");
+}
+
+const measure = (page) => page.evaluate(() => {
+  const de = document.documentElement;
+  const visible = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
+  // Target size: buttons, links, form controls and disclosure controls fail when EITHER dimension is
+  // under 44px. A checkbox or radio is measured by its clickable label (the <label> that contains it or
+  // names it with for=), since that whole area toggles the control. No exceptions are configured.
+  const targetOf = (el) => {
+    if (el.tagName === "INPUT" && (el.type === "checkbox" || el.type === "radio")) {
+      return el.closest("label") ?? (el.id ? document.querySelector(`label[for="${CSS.escape(el.id)}"]`) : null) ?? el;
+    }
+    return el;
+  };
+  const small = [...document.querySelectorAll("button, a[href], input, select, textarea, summary, [role='button']")]
+    .filter(visible)
+    .map((el) => { const t = targetOf(el); return { el, t, r: t.getBoundingClientRect() }; })
+    .filter(({ r }) => r.height < 44 || r.width < 44)
+    .map(({ el, t, r }) => `${t === el ? el.tagName.toLowerCase() : `label for ${el.type}`} "${(t.textContent || el.getAttribute("aria-label") || "").trim().slice(0, 30)}" ${Math.round(r.width)}×${Math.round(r.height)}`);
+  const wideEls = [...document.querySelectorAll("body *")].filter(visible).filter((el) => el.getBoundingClientRect().right > de.clientWidth + 1 && !el.closest(".tt-table-wrap") && !el.closest(".tt-dialog-backdrop"))
+    .slice(0, 5).map((el) => `${el.tagName.toLowerCase()}.${el.className}`.slice(0, 60));
+  return {
+    overflow: de.scrollWidth - de.clientWidth,
+    wideEls,
+    sidebar: visible(document.querySelector(".tt-sidebar") ?? document.body) && !!document.querySelector(".tt-sidebar"),
+    toolbarHeight: Math.round(document.querySelector(".tt-toolbar")?.getBoundingClientRect().height ?? 0),
+    smallTargets: small,
+  };
+});
+
+// Contrast of every visible text node's element against its effective background.
+const contrast = (page) => page.evaluate(() => {
+  const parse = (c) => { const m = c.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p[3] ?? 1 }; };
+  const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const bgOf = (el) => {
+    const layers = [];
+    for (let n = el; n; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c.a > 0) { layers.push(c); if (c.a >= 1) break; } }
+    let out = { r: 255, g: 255, b: 255 };
+    for (const c of layers.reverse()) out = { r: c.r * c.a + out.r * (1 - c.a), g: c.g * c.a + out.g * (1 - c.a), b: c.b * c.a + out.b * (1 - c.a) };
+    return out;
+  };
+  const seen = new Set(); const out = [];
+  const walker = document.createTreeWalker(document.querySelector(".tt-screen") ?? document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const t = walker.currentNode; if (!t.nodeValue.trim()) continue;
+    const el = t.parentElement; if (seen.has(el)) continue; seen.add(el);
+    const r = el.getBoundingClientRect(); const s = getComputedStyle(el);
+    if (!r.width || !r.height || s.visibility === "hidden" || el.closest("svg") || el.closest("[hidden]")) continue;
+    const fg = parse(s.color); if (!fg) continue;
+    const bg = bgOf(el);
+    const L1 = lum(fg), L2 = lum(bg);
+    const ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+    const size = parseFloat(s.fontSize), bold = Number(s.fontWeight) >= 700;
+    const large = size >= 24 || (bold && size >= 18.66);
+    out.push({ text: t.nodeValue.trim().slice(0, 40), ratio: Math.round(ratio * 100) / 100, need: large ? 3 : 4.5 });
+  }
+  return out;
+});
+
+// ── Layout at every width, both themes ──
+for (const theme of ["light", "dark"]) {
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    const { ctx, page } = await newPage({ width, theme });
+    await page.goto(base);
+    const landing = await measure(page);
+    await page.screenshot({ path: path.join(outDir, `${width}-${theme}-landing.png`), fullPage: true });
+    results.layout.push({ width, theme, page: "landing", ...landing });
+    failIf(landing.overflow > 0, `${width}px ${theme} landing overflows by ${landing.overflow}px`);
+    failIf(landing.smallTargets.length > 0, `${width}px ${theme} landing: targets under 44px: ${landing.smallTargets.slice(0, 4).join("; ")}`);
+    await page.getByRole("button", { name: "Try a sample" }).click();
+    const chooser = await measure(page);
+    failIf(chooser.smallTargets.length > 0, `${width}px ${theme} sample chooser: targets under 44px: ${chooser.smallTargets.slice(0, 4).join("; ")}`);
+    await measureEntry(page, width, theme);
+    await openSample(page, width === 390 ? "intl-student" : width === 320 ? "re-investor" : "w2-employee");
+    for (const id of Object.keys(PAGES)) {
+      await goPage(page, id, width);
+      if (id === "insights") await page.getByRole("button", { name: "Expand all" }).click().catch(() => {});
+      const m = await measure(page);
+      results.layout.push({ width, theme, page: id, ...m });
+      failIf(m.overflow > 0, `${width}px ${theme} ${id} overflows by ${m.overflow}px (${m.wideEls.join(", ")})`);
+      failIf((width >= 1024) !== m.sidebar, `${width}px ${id}: sidebar ${m.sidebar ? "shown" : "hidden"}`);
+      failIf(m.smallTargets.length > 0, `${width}px ${theme} ${id}: targets under 44px: ${m.smallTargets.slice(0, 4).join("; ")}`);
+      if (width === 1440 || width === 390) {
+        const c = await contrast(page);
+        const low = c.filter((x) => x.ratio < x.need);
+        results.contrast.push({ width, theme, page: id, checked: c.length, min: Math.min(...c.map((x) => x.ratio)), failures: low.slice(0, 10) });
+        failIf(low.length > 0, `${width}px ${theme} ${id}: ${low.length} text elements below contrast minimum, e.g. ${JSON.stringify(low[0])}`);
+      }
+      await page.screenshot({ path: path.join(outDir, `${width}-${theme}-${id}.png`), fullPage: true });
+    }
+    await ctx.close();
+  }
+}
+
+// ── Year Snapshot → Return figures panel ──
+results.panel = [];
+for (const theme of ["light", "dark"]) {
+  for (const width of [1440, 768, 390, 320]) {
+    const { ctx, page } = await newPage({ width, theme });
+    const cases = [
+      ["sample", () => openSample(page, "intl-student"), ["2025", "2023"]],
+      ["long", () => enterCase(page, LONG_CASE), ["2025", "2024"]],
+    ];
+    for (const [name, open, years] of cases) {
+      await open();
+      await goPage(page, "snapshot", width);
+      for (const y of years) {
+        await page.locator("#tt-snapshot-year").selectOption(y);
+        await page.waitForTimeout(100);
+        const rows = await panel(page);
+        checkPanel(rows, `${width}px ${theme} ${name} ${y}`, width);
+        results.panel.push({ width, theme, case: name, year: y, rows: rows?.length ?? 0, valueSize: rows?.[0]?.valueSize, firstRows: rows?.slice(0, 2) });
+        await page.locator(".tt-return-figures").screenshot({ path: path.join(outDir, `panel-${width}-${theme}-${name}-${y}.png`) });
+      }
+      const m = await measure(page);
+      failIf(m.overflow > 0, `${width}px ${theme} ${name} snapshot overflows by ${m.overflow}px`);
+      failIf(m.smallTargets.length > 0, `${width}px ${theme} ${name} snapshot: targets under 44px: ${m.smallTargets.slice(0, 4).join("; ")}`);
+    }
+    await ctx.close();
+  }
+}
+
+// Full-page capture under browser zoom. Playwright crops zoomed pages (it clips in CSS pixels while the
+// page renders at 2x), so the DevTools protocol is used with a clip in unzoomed units.
+async function zoomShot(page, file) {
+  const cdp = await page.context().newCDPSession(page);
+  const m = await cdp.send("Page.getLayoutMetrics");
+  const z = await page.evaluate(() => devicePixelRatio);
+  const { data } = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip: { x: 0, y: 0, width: m.cssContentSize.width * z, height: m.cssContentSize.height * z, scale: 1 } });
+  writeFileSync(file, Buffer.from(data, "base64"));
+  await cdp.detach();
+}
+
+// ── Real 200% browser zoom (not device scale): Chrome profile with default zoom level log1.2(2) ──
+{
+  const profile = path.join(outDir, "chrome-zoom-profile");
+  rmSync(profile, { recursive: true, force: true });
+  mkdirSync(path.join(profile, "Default"), { recursive: true });
+  writeFileSync(path.join(profile, "Default", "Preferences"), JSON.stringify({ partition: { default_zoom_level: { x: Math.log(2) / Math.log(1.2) } } }));
+  let zctx = null;
+  try {
+    zctx = await chromium.launchPersistentContext(profile, { channel: "chrome", headless: true, viewport: null, reducedMotion: "reduce", args: ["--window-size=1280,900"] });
+  } catch (e) {
+    results.zoom = { performed: false, reason: `Chrome could not be launched: ${e.message.split("\n")[0]}` };
+  }
+  if (zctx) {
+    const page = zctx.pages()[0] ?? await zctx.newPage();
+    page.on("console", (m) => { if (m.type() === "error") results.consoleErrors.push(`zoom 200%: ${m.text()}`); });
+    await page.goto(base);
+    const env = await page.evaluate(() => ({ devicePixelRatio, innerWidth, outerWidth }));
+    results.zoom = { performed: true, method: "Chrome default page zoom 200% from the profile (the same zoom as Ctrl +), window 1280x900, reduced motion", ...env, pages: [] };
+    failIf(env.devicePixelRatio !== 2, `zoom: devicePixelRatio is ${env.devicePixelRatio}; browser zoom was not applied`);
+    const w = env.innerWidth;
+    const landing = await measure(page);
+    results.zoom.pages.push({ page: "landing", overflow: landing.overflow, smallTargets: landing.smallTargets.length });
+    failIf(landing.overflow > 0 || landing.smallTargets.length > 0, `zoom 200% landing: overflow ${landing.overflow}, small targets ${landing.smallTargets.join("; ")}`);
+    for (const [name, open] of [["w2-employee", () => openSample(page, "w2-employee")], ["long", () => enterCase(page, LONG_CASE)]]) {
+      await open();
+      for (const id of Object.keys(PAGES)) {
+        await goPage(page, id, w);
+        if (id === "insights") await page.getByRole("button", { name: "Expand all" }).click().catch(() => {});
+        const m = await measure(page);
+        results.zoom.pages.push({ case: name, page: id, overflow: m.overflow, smallTargets: m.smallTargets.length, sidebar: m.sidebar });
+        failIf(m.overflow > 0, `zoom 200% ${name} ${id} overflows by ${m.overflow}px (${m.wideEls.join(", ")})`);
+        failIf(m.smallTargets.length > 0, `zoom 200% ${name} ${id}: targets under 44px: ${m.smallTargets.slice(0, 4).join("; ")}`);
+        if (id === "snapshot") {
+          checkPanel(await panel(page), `zoom 200% ${name}`, w);
+        }
+        if (id === "insights" || id === "snapshot") await zoomShot(page, path.join(outDir, `zoom200-${name}-${id}.png`));
+      }
+    }
+    await zctx.close();
+  }
+}
+
+// ── Keyboard and dialog ──
+{
+  const { ctx, page } = await newPage({ width: 1280 });
+  await openSample(page);
+  await page.keyboard.press("Tab");
+  const first = await page.evaluate(() => document.activeElement?.textContent?.trim());
+  results.keyboard.push({ check: "first Tab stop", value: first });
+  failIf(first !== "Skip to main content", `first Tab stop is "${first}"`);
+  await page.keyboard.press("Enter");
+  const afterSkip = await page.evaluate(() => document.activeElement?.id);
+  results.keyboard.push({ check: "skip link moves focus to page title", value: afterSkip });
+  failIf(afterSkip !== "tt-page-title", "skip link did not move focus to the page title");
+  const printBtn = page.getByRole("button", { name: "Print / Save PDF" });
+  await printBtn.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForSelector('[role="dialog"]');
+  const inDialog = [];
+  for (let i = 0; i < 6; i++) { await page.keyboard.press("Tab"); inDialog.push(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]'))); }
+  results.keyboard.push({ check: "Tab stays inside the dialog", value: inDialog.every(Boolean) });
+  failIf(!inDialog.every(Boolean), "focus left the print dialog");
+  await page.keyboard.press("Escape");
+  const restored = await page.evaluate(() => document.activeElement?.textContent?.trim());
+  results.keyboard.push({ check: "Escape closes and restores focus", value: restored });
+  failIf(!(await page.$('[role="dialog"]')) === false || !/Print/.test(restored ?? ""), `after Escape focus is on "${restored}"`);
+  // Focused control is not hidden under the sticky toolbar.
+  await page.locator(".tt-nav").getByRole("button", { name: "Glossary" }).click();
+  await page.locator("#tt-gl-search").focus();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab");
+  const hidden = await page.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); const t = document.querySelector(".tt-toolbar").getBoundingClientRect(); return r.top < t.bottom; });
+  results.keyboard.push({ check: "focused field not under sticky toolbar", value: !hidden });
+  failIf(hidden, "focused control is hidden under the sticky toolbar");
+  await ctx.close();
+}
+
+// ── Print: PDFs and print-media screenshots ──
+for (const theme of ["light", "dark"]) {
+  const { ctx, page } = await newPage({ width: 1280, theme });
+  await openSample(page, theme === "light" ? "w2-employee" : "intl-student");
+  await page.emulateMedia({ media: "print" });
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.screenshot({ path: path.join(outDir, `print-media-${theme}.png`), fullPage: true });
+  for (const format of ["Letter", "A4"]) {
+    const file = path.join(outDir, `report-${theme}-${format}.pdf`);
+    const buf = await page.pdf({ path: file, format, printBackground: true });
+    const pages = (buf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+    results.print.push({ theme, format, pages, bodyBackground: bg, file: path.basename(file) });
+  }
+  failIf(!/rgb\(255, 255, 255\)/.test(bg), `${theme} print background is ${bg}`);
+  if (process.env.PDFJS_DIR) {
+    for (const format of ["Letter", "A4"]) {
+      const { ink, margins } = await renderPdfPages(path.join(outDir, `report-${theme}-${format}.pdf`), path.join(outDir, `pdf-${theme}-${format}`));
+      const entry = results.print.find((p) => p.theme === theme && p.format === format);
+      Object.assign(entry, { renderedPages: ink.length, inkPerPage: ink, whiteMargins: margins });
+      failIf(margins.some((m) => !m), `${theme} ${format}: page margins are not white (${margins.join(", ")})`);
+      failIf(ink.some((x) => x < 0.002), `${theme} ${format}: a PDF page is (nearly) empty: ${ink.join(", ")}`);
+    }
+  } else results.print.push({ note: "PDFJS_DIR not set: PDF pages were not rendered" });
+  await page.emulateMedia({ media: "screen" });
+  await ctx.close();
+}
+
+// Render every page of a PDF to PNG with pdf.js inside Chromium; returns the share of non-white pixels per page.
+async function renderPdfPages(pdfFile, prefix) {
+  const dir = process.env.PDFJS_DIR;
+  const html = `<!doctype html><body style="margin:0;background:#888"><script type="module">
+import * as pdfjs from "/pdf.mjs"; pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.mjs";
+const doc = await pdfjs.getDocument("/doc.pdf").promise; const ink = []; const margins = [];
+for (let i = 1; i <= doc.numPages; i++) { const pg = await doc.getPage(i); const vp = pg.getViewport({ scale: 1.25 });
+  const c = document.createElement("canvas"); c.id = "p" + i; c.width = vp.width; c.height = vp.height; c.style.display = "block"; c.style.marginBottom = "8px";
+  document.body.appendChild(c); const ctx = c.getContext("2d"); await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+  const d = ctx.getImageData(0, 0, c.width, c.height).data; let n = 0; for (let k = 0; k < d.length; k += 4) if (d[k] < 245 || d[k + 1] < 245 || d[k + 2] < 245) n++;
+  ink.push(Math.round(n / (c.width * c.height) * 10000) / 10000);
+  const px = (x, y) => { const q = (y * c.width + x) * 4; return Math.min(d[q], d[q + 1], d[q + 2]); };
+  margins.push(Math.min(px(4, 4), px(c.width - 5, 4), px(4, c.height - 5), px(c.width - 5, c.height - 5)) >= 245); }
+window.__margins = margins; window.__ink = ink;</script></body>`;
+  const p = await browser.newPage({ viewport: { width: 1100, height: 1400 } });
+  await p.route("http://pdf.local/**", (r) => {
+    const u = new URL(r.request().url()).pathname;
+    if (u === "/view.html") return r.fulfill({ body: html, contentType: "text/html" });
+    if (u === "/doc.pdf") return r.fulfill({ body: readFileSync(pdfFile), contentType: "application/pdf" });
+    return r.fulfill({ body: readFileSync(path.join(dir, u)), contentType: "text/javascript" });
+  });
+  await p.goto("http://pdf.local/view.html");
+  await p.waitForFunction(() => window.__ink, null, { timeout: 60000 });
+  const ink = await p.evaluate(() => window.__ink);
+  const margins = await p.evaluate(() => window.__margins);
+  for (let i = 1; i <= ink.length; i++) await p.locator("#p" + i).screenshot({ path: `${prefix}-p${i}.png` });
+  await p.close();
+  return { ink, margins };
+}
+
+// ── Network: no request contains an entered figure ──
+{
+  const { ctx, page } = await newPage({ width: 1280 });
+  await page.goto(base);
+  await page.getByRole("button", { name: "Start with my figures" }).click();
+  await page.locator(".tt-year-choices label", { hasText: "2025" }).click();
+  await page.getByRole("button", { name: "Next: choose forms" }).click();
+  await page.getByRole("button", { name: "Next: enter figures" }).click();
+  const figs = { totalIncome: "87975", agi: "87975", taxableIncome: "72225", totalTax: "10987" };
+  for (const [k, v] of Object.entries(figs)) { await page.locator(`input[data-field="${k}"]`).fill(v); await page.locator(`input[data-field="${k}"]`).blur(); }
+  await page.getByRole("button", { name: "Analyze" }).click();
+  await page.waitForSelector("#tt-page-title");
+  await page.waitForTimeout(500);
+  const storage = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + location.href);
+  const needles = Object.values(figs).flatMap((v) => [v, Number(v).toLocaleString("en-US")]);
+  const leaks = results.network.filter((r) => needles.some((n) => r.url.includes(n) || (r.post ?? "").includes(n)));
+  failIf(leaks.length > 0, `a request carried an entered figure: ${leaks.map((l) => l.url).join(" ")}`);
+  failIf(needles.some((n) => storage.includes(n)), "an entered figure is in storage or the URL");
+  results.privacy = { leaks: leaks.length, storageOrUrlLeak: needles.some((n) => storage.includes(n)) };
+  await ctx.close();
+}
+
+const hosts = [...new Set(results.network.map((r) => new URL(r.url).host))];
+results.networkHosts = hosts;
+results.network = results.network.filter((r) => !r.url.startsWith(base)).slice(0, 50);
+results.finishedAt = new Date().toISOString();
+writeFileSync(path.join(outDir, "results.json"), JSON.stringify(results, null, 2));
+await browser.close();
+console.log(`layout checks: ${results.layout.length}; contrast pages: ${results.contrast.length}; print files: ${results.print.length}`);
+console.log(`hosts contacted: ${hosts.join(", ")}`);
+console.log(`console errors: ${results.consoleErrors.length ? [...new Set(results.consoleErrors)].slice(0, 5).join(" | ") : "none"}`);
+console.log(results.failures.length ? `FAILURES (${results.failures.length}):\n  ` + results.failures.slice(0, 40).join("\n  ") : "all browser checks passed");
+process.exit(results.failures.length ? 1 : 0);

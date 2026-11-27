@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node tests/regression.js && node tests/run_synthetic_tests.js && node tests/review.js && node tests/fuzz.js && node tests/focused.js",
+    "test:browser": "node tests/browser-check.mjs"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",

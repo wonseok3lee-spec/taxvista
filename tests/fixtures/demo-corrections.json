@@ -1,0 +1,2188 @@
+{
+  "schemaVersion": 1,
+  "reviewDate": "2026-11-27",
+  "scope": "Fictional fixtures only. No general tax calculator. Full scenario assumptions are in 04-DEMO-AUDIT.md.",
+  "rounding": "Keep precision in tax worksheets, then round transferred tax/deduction amounts to whole dollars (half up). Inputs and each reported income/AGI/taxable-income line are whole dollars. IRS printed Tax Table rows are authoritative. This convention is fixture-specific; minor differences can arise under other consistent rounding conventions.",
+  "cases": [
+    {
+      "id": "w2-employee",
+      "label": "W-2 Employee",
+      "years": [
+        {
+          "year": 2021,
+          "formType": "1040",
+          "fields": {
+            "interest": 100,
+            "dividends": 200,
+            "capitalGains": 0,
+            "otherIncome": 0,
+            "totalIncome": 55300,
+            "adjustments": 0,
+            "agi": 55300,
+            "taxableIncome": 42750,
+            "totalTax": 5159,
+            "wagesTotal": 55000,
+            "reportedDeduction": 12550,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": 0,
+            "totalDeductions": 12550,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 5159
+          },
+          "calculationAudit": {
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 42750,
+                "lower_inclusive": 42750,
+                "upper_exclusive": 42800,
+                "column": "single",
+                "pdf_page": 8,
+                "tax": 5159
+              },
+              "line16": 5159
+            }
+          }
+        },
+        {
+          "year": 2022,
+          "formType": "1040",
+          "fields": {
+            "interest": 120,
+            "dividends": 220,
+            "capitalGains": 0,
+            "otherIncome": 0,
+            "totalIncome": 58340,
+            "adjustments": 0,
+            "agi": 58340,
+            "taxableIncome": 45390,
+            "totalTax": 5600,
+            "wagesTotal": 58000,
+            "reportedDeduction": 12950,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 12950,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 5600
+          },
+          "calculationAudit": {
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 45390,
+                "lower_inclusive": 45350,
+                "upper_exclusive": 45400,
+                "column": "single",
+                "pdf_page": 8,
+                "tax": 5600
+              },
+              "line16": 5600
+            }
+          }
+        },
+        {
+          "year": 2023,
+          "formType": "1040",
+          "fields": {
+            "interest": 140,
+            "dividends": 240,
+            "capitalGains": 0,
+            "otherIncome": 0,
+            "totalIncome": 61380,
+            "adjustments": 0,
+            "agi": 61380,
+            "taxableIncome": 47530,
+            "totalTax": 5763,
+            "wagesTotal": 61000,
+            "reportedDeduction": 13850,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 13850,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 5763
+          },
+          "calculationAudit": {
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 47530,
+                "lower_inclusive": 47500,
+                "upper_exclusive": 47550,
+                "column": "single",
+                "pdf_page": 8,
+                "tax": 5763
+              },
+              "line16": 5763
+            }
+          }
+        },
+        {
+          "year": 2024,
+          "formType": "1040",
+          "fields": {
+            "interest": 160,
+            "dividends": 260,
+            "capitalGains": 0,
+            "otherIncome": 0,
+            "totalIncome": 65420,
+            "adjustments": 0,
+            "agi": 65420,
+            "taxableIncome": 50820,
+            "totalTax": 6235,
+            "wagesTotal": 65000,
+            "reportedDeduction": 14600,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 14600,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 6235
+          },
+          "calculationAudit": {
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 50820,
+                "lower_inclusive": 50800,
+                "upper_exclusive": 50850,
+                "column": "single",
+                "pdf_page": 9,
+                "tax": 6235
+              },
+              "line16": 6235
+            }
+          }
+        },
+        {
+          "year": 2025,
+          "formType": "1040",
+          "fields": {
+            "interest": 180,
+            "dividends": 300,
+            "capitalGains": 0,
+            "otherIncome": 0,
+            "totalIncome": 70480,
+            "adjustments": 0,
+            "agi": 70480,
+            "taxableIncome": 54730,
+            "totalTax": 6954,
+            "wagesTotal": 70000,
+            "reportedDeduction": 15750,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": 0,
+            "charitableDeduction2021": null,
+            "totalDeductions": 15750,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 6954
+          },
+          "calculationAudit": {
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 54730,
+                "lower_inclusive": 54700,
+                "upper_exclusive": 54750,
+                "column": "single",
+                "pdf_page": 8,
+                "tax": 6954
+              },
+              "line16": 6954
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "working-family",
+      "label": "Working Family (Head of Household)",
+      "years": [
+        {
+          "year": 2021,
+          "formType": "1040",
+          "fields": {
+            "interest": 20,
+            "dividends": 0,
+            "capitalGains": 0,
+            "otherIncome": 0,
+            "totalIncome": 28020,
+            "adjustments": 0,
+            "agi": 28020,
+            "taxableIncome": 9220,
+            "totalTax": 923,
+            "wagesTotal": 28000,
+            "reportedDeduction": 18800,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": 0,
+            "totalDeductions": 18800,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "hoh",
+            "deductionType": "standard",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 923
+          },
+          "calculationAudit": {
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 9220,
+                "lower_inclusive": 9200,
+                "upper_exclusive": 9250,
+                "column": "hoh",
+                "pdf_page": 4,
+                "tax": 923
+              },
+              "line16": 923
+            }
+          }
+        },
+        {
+          "year": 2022,
+          "formType": "1040",
+          "fields": {
+            "interest": 25,
+            "dividends": 0,
+            "capitalGains": 0,
+            "otherIncome": 0,
+            "totalIncome": 30025,
+            "adjustments": 0,
+            "agi": 30025,
+            "taxableIncome": 10625,
+            "totalTax": 0,
+            "wagesTotal": 30000,
+            "reportedDeduction": 19400,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 19400,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "hoh",
+            "deductionType": "standard",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 1063,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 1063
+          },
+          "calculationAudit": {
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 10625,
+                "lower_inclusive": 10600,
+                "upper_exclusive": 10650,
+                "column": "hoh",
+                "pdf_page": 4,
+                "tax": 1063
+              },
+              "line16": 1063
+            }
+          }
+        },
+        {
+          "year": 2023,
+          "formType": "1040",
+          "fields": {
+            "interest": 80,
+            "dividends": 0,
+            "capitalGains": 0,
+            "otherIncome": 0,
+            "totalIncome": 32580,
+            "adjustments": 0,
+            "agi": 32580,
+            "taxableIncome": 11780,
+            "totalTax": 0,
+            "wagesTotal": 32500,
+            "reportedDeduction": 20800,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 20800,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "hoh",
+            "deductionType": "standard",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 1178,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 1178
+          },
+          "calculationAudit": {
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 11780,
+                "lower_inclusive": 11750,
+                "upper_exclusive": 11800,
+                "column": "hoh",
+                "pdf_page": 4,
+                "tax": 1178
+              },
+              "line16": 1178
+            }
+          }
+        },
+        {
+          "year": 2024,
+          "formType": "1040",
+          "fields": {
+            "interest": 140,
+            "dividends": 0,
+            "capitalGains": 0,
+            "otherIncome": 0,
+            "totalIncome": 34140,
+            "adjustments": 0,
+            "agi": 34140,
+            "taxableIncome": 12240,
+            "totalTax": 0,
+            "wagesTotal": 34000,
+            "reportedDeduction": 21900,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 21900,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "hoh",
+            "deductionType": "standard",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 1223,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 1223
+          },
+          "calculationAudit": {
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 12240,
+                "lower_inclusive": 12200,
+                "upper_exclusive": 12250,
+                "column": "hoh",
+                "pdf_page": 5,
+                "tax": 1223
+              },
+              "line16": 1223
+            }
+          }
+        },
+        {
+          "year": 2025,
+          "formType": "1040",
+          "fields": {
+            "interest": 150,
+            "dividends": 0,
+            "capitalGains": 0,
+            "otherIncome": 0,
+            "totalIncome": 36150,
+            "adjustments": 0,
+            "agi": 36150,
+            "taxableIncome": 12525,
+            "totalTax": 0,
+            "wagesTotal": 36000,
+            "reportedDeduction": 23625,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": 0,
+            "charitableDeduction2021": null,
+            "totalDeductions": 23625,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "hoh",
+            "deductionType": "standard",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 1253,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 1253
+          },
+          "calculationAudit": {
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 12525,
+                "lower_inclusive": 12500,
+                "upper_exclusive": 12550,
+                "column": "hoh",
+                "pdf_page": 4,
+                "tax": 1253
+              },
+              "line16": 1253
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "intl-student",
+      "label": "Nonresident to resident \u2014 assumed filing transition",
+      "years": [
+        {
+          "year": 2021,
+          "formType": "1040-NR",
+          "fields": {
+            "treatyExempt": 0,
+            "interest": 0,
+            "dividends": 0,
+            "capitalGains": 0,
+            "otherIncome": 0,
+            "totalIncome": 4000,
+            "adjustments": 0,
+            "agi": 4000,
+            "taxableIncome": 4000,
+            "necTax": 0,
+            "totalTax": 403,
+            "wagesTotal": 4000,
+            "reportedDeduction": 0,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": null,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": 0,
+            "totalDeductions": 0,
+            "taxableScholarships": 0
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "none",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 403
+          },
+          "calculationAudit": {
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 4000,
+                "lower_inclusive": 4000,
+                "upper_exclusive": 4050,
+                "column": "single",
+                "pdf_page": 4,
+                "tax": 403
+              },
+              "line16": 403
+            }
+          }
+        },
+        {
+          "year": 2022,
+          "formType": "1040-NR",
+          "fields": {
+            "treatyExempt": 0,
+            "interest": 0,
+            "dividends": 0,
+            "capitalGains": 0,
+            "otherIncome": 0,
+            "totalIncome": 28000,
+            "adjustments": 0,
+            "agi": 28000,
+            "taxableIncome": 28000,
+            "necTax": 0,
+            "totalTax": 3158,
+            "wagesTotal": 28000,
+            "reportedDeduction": 0,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": null,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 0,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "none",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 3158
+          },
+          "calculationAudit": {
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 28000,
+                "lower_inclusive": 28000,
+                "upper_exclusive": 28050,
+                "column": "single",
+                "pdf_page": 6,
+                "tax": 3158
+              },
+              "line16": 3158
+            }
+          }
+        },
+        {
+          "year": 2023,
+          "formType": "1040-NR",
+          "fields": {
+            "treatyExempt": 0,
+            "interest": 0,
+            "dividends": 0,
+            "capitalGains": 0,
+            "otherIncome": 0,
+            "totalIncome": 62000,
+            "adjustments": 0,
+            "agi": 62000,
+            "taxableIncome": 62000,
+            "necTax": 0,
+            "totalTax": 8953,
+            "wagesTotal": 62000,
+            "reportedDeduction": 0,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": null,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 0,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "none",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 8953
+          },
+          "calculationAudit": {
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 62000,
+                "lower_inclusive": 62000,
+                "upper_exclusive": 62050,
+                "column": "single",
+                "pdf_page": 10,
+                "tax": 8953
+              },
+              "line16": 8953
+            }
+          }
+        },
+        {
+          "year": 2024,
+          "formType": "1040",
+          "fields": {
+            "interest": 200,
+            "dividends": 150,
+            "capitalGains": 0,
+            "otherIncome": 0,
+            "totalIncome": 78350,
+            "adjustments": 0,
+            "agi": 78350,
+            "taxableIncome": 63750,
+            "totalTax": 9074,
+            "wagesTotal": 78000,
+            "reportedDeduction": 14600,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 14600,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 150,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 9074
+          },
+          "calculationAudit": {
+            "tax": {
+              "method": "Qualified Dividends and Capital Gain Tax Worksheet",
+              "taxable_income": 63750,
+              "preferential_income": 150,
+              "ordinary_income": 63600,
+              "zero_rate_amount": 0,
+              "fifteen_percent_amount": 150,
+              "twenty_percent_amount": 0,
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 63600,
+                "lower_inclusive": 63600,
+                "upper_exclusive": 63650,
+                "column": "single",
+                "pdf_page": 10,
+                "tax": 9051
+              },
+              "tax_at_15_percent": "22.50",
+              "tax_at_20_percent": "0.00",
+              "all_ordinary_comparison": {
+                "method": "IRS Tax Table",
+                "input": 63750,
+                "lower_inclusive": 63750,
+                "upper_exclusive": 63800,
+                "column": "single",
+                "pdf_page": 10,
+                "tax": 9084
+              },
+              "line16": 9074
+            }
+          }
+        },
+        {
+          "year": 2025,
+          "formType": "1040",
+          "fields": {
+            "interest": 300,
+            "dividends": 200,
+            "capitalGains": 500,
+            "otherIncome": 0,
+            "totalIncome": 93000,
+            "adjustments": 0,
+            "agi": 93000,
+            "taxableIncome": 77250,
+            "totalTax": 11866,
+            "wagesTotal": 92000,
+            "reportedDeduction": 15750,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": 0,
+            "charitableDeduction2021": null,
+            "totalDeductions": 15750,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 200,
+            "netLongTermCapitalGain": 500,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 11866
+          },
+          "calculationAudit": {
+            "tax": {
+              "method": "Qualified Dividends and Capital Gain Tax Worksheet",
+              "taxable_income": 77250,
+              "preferential_income": 700,
+              "ordinary_income": 76550,
+              "zero_rate_amount": 0,
+              "fifteen_percent_amount": 700,
+              "twenty_percent_amount": 0,
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 76550,
+                "lower_inclusive": 76550,
+                "upper_exclusive": 76600,
+                "column": "single",
+                "pdf_page": 11,
+                "tax": 11761
+              },
+              "tax_at_15_percent": "105.00",
+              "tax_at_20_percent": "0.00",
+              "all_ordinary_comparison": {
+                "method": "IRS Tax Table",
+                "input": 77250,
+                "lower_inclusive": 77250,
+                "upper_exclusive": 77300,
+                "column": "single",
+                "pdf_page": 11,
+                "tax": 11915
+              },
+              "line16": 11866
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "retiree",
+      "label": "Retiree (Year 3 Transition)",
+      "years": [
+        {
+          "year": 2021,
+          "formType": "1040",
+          "fields": {
+            "interest": 500,
+            "dividends": 1200,
+            "capitalGains": 0,
+            "otherIncome": 0,
+            "totalIncome": 86700,
+            "adjustments": 0,
+            "agi": 86700,
+            "taxableIncome": 74150,
+            "totalTax": 11983,
+            "wagesTotal": 85000,
+            "reportedDeduction": 12550,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": 0,
+            "totalDeductions": 12550,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 1200,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 11983
+          },
+          "calculationAudit": {
+            "tax": {
+              "method": "Qualified Dividends and Capital Gain Tax Worksheet",
+              "taxable_income": 74150,
+              "preferential_income": 1200,
+              "ordinary_income": 72950,
+              "zero_rate_amount": 0,
+              "fifteen_percent_amount": 1200,
+              "twenty_percent_amount": 0,
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 72950,
+                "lower_inclusive": 72950,
+                "upper_exclusive": 73000,
+                "column": "single",
+                "pdf_page": 11,
+                "tax": 11803
+              },
+              "tax_at_15_percent": "180.00",
+              "tax_at_20_percent": "0.00",
+              "all_ordinary_comparison": {
+                "method": "IRS Tax Table",
+                "input": 74150,
+                "lower_inclusive": 74150,
+                "upper_exclusive": 74200,
+                "column": "single",
+                "pdf_page": 11,
+                "tax": 12067
+              },
+              "line16": 11983
+            }
+          }
+        },
+        {
+          "year": 2022,
+          "formType": "1040",
+          "fields": {
+            "interest": 550,
+            "dividends": 1300,
+            "capitalGains": 0,
+            "otherIncome": 0,
+            "totalIncome": 89850,
+            "adjustments": 0,
+            "agi": 89850,
+            "taxableIncome": 76900,
+            "totalTax": 12450,
+            "wagesTotal": 88000,
+            "reportedDeduction": 12950,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 12950,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 1300,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 12450
+          },
+          "calculationAudit": {
+            "tax": {
+              "method": "Qualified Dividends and Capital Gain Tax Worksheet",
+              "taxable_income": 76900,
+              "preferential_income": 1300,
+              "ordinary_income": 75600,
+              "zero_rate_amount": 0,
+              "fifteen_percent_amount": 1300,
+              "twenty_percent_amount": 0,
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 75600,
+                "lower_inclusive": 75600,
+                "upper_exclusive": 75650,
+                "column": "single",
+                "pdf_page": 12,
+                "tax": 12255
+              },
+              "tax_at_15_percent": "195.00",
+              "tax_at_20_percent": "0.00",
+              "all_ordinary_comparison": {
+                "method": "IRS Tax Table",
+                "input": 76900,
+                "lower_inclusive": 76900,
+                "upper_exclusive": 76950,
+                "column": "single",
+                "pdf_page": 12,
+                "tax": 12541
+              },
+              "line16": 12450
+            }
+          }
+        },
+        {
+          "year": 2023,
+          "formType": "1040",
+          "fields": {
+            "interest": 700,
+            "dividends": 1800,
+            "capitalGains": 2000,
+            "otherIncome": 0,
+            "totalIncome": 57600,
+            "adjustments": 0,
+            "agi": 57600,
+            "taxableIncome": 41900,
+            "totalTax": 4355,
+            "wagesTotal": 40000,
+            "reportedDeduction": 15700,
+            "iraTaxable": 0,
+            "pensionTaxable": 8000,
+            "socialSecurityTaxable": 5100,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 15700,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 1800,
+            "netLongTermCapitalGain": 2000,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 6000,
+            "taxBeforeCredits": 4355
+          },
+          "calculationAudit": {
+            "social_security": {
+              "gross_benefits": 6000,
+              "other_income": 52500,
+              "combined_income": "55500",
+              "unrounded_taxable_benefits": "5100.00",
+              "line6b": 5100
+            },
+            "tax": {
+              "method": "Qualified Dividends and Capital Gain Tax Worksheet",
+              "taxable_income": 41900,
+              "preferential_income": 3800,
+              "ordinary_income": 38100,
+              "zero_rate_amount": 3800,
+              "fifteen_percent_amount": 0,
+              "twenty_percent_amount": 0,
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 38100,
+                "lower_inclusive": 38100,
+                "upper_exclusive": 38150,
+                "column": "single",
+                "pdf_page": 7,
+                "tax": 4355
+              },
+              "tax_at_15_percent": "0.00",
+              "tax_at_20_percent": "0.00",
+              "all_ordinary_comparison": {
+                "method": "IRS Tax Table",
+                "input": 41900,
+                "lower_inclusive": 41900,
+                "upper_exclusive": 41950,
+                "column": "single",
+                "pdf_page": 8,
+                "tax": 4811
+              },
+              "line16": 4355
+            }
+          }
+        },
+        {
+          "year": 2024,
+          "formType": "1040",
+          "fields": {
+            "interest": 900,
+            "dividends": 2200,
+            "capitalGains": 1000,
+            "otherIncome": 0,
+            "totalIncome": 36935,
+            "adjustments": 0,
+            "agi": 36935,
+            "taxableIncome": 20385,
+            "totalTax": 1829,
+            "wagesTotal": 0,
+            "reportedDeduction": 16550,
+            "iraTaxable": 0,
+            "pensionTaxable": 24000,
+            "socialSecurityTaxable": 8835,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 16550,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 2200,
+            "netLongTermCapitalGain": 1000,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 22000,
+            "taxBeforeCredits": 1829
+          },
+          "calculationAudit": {
+            "social_security": {
+              "gross_benefits": 22000,
+              "other_income": 28100,
+              "combined_income": "39100",
+              "unrounded_taxable_benefits": "8835.00",
+              "line6b": 8835
+            },
+            "tax": {
+              "method": "Qualified Dividends and Capital Gain Tax Worksheet",
+              "taxable_income": 20385,
+              "preferential_income": 3200,
+              "ordinary_income": 17185,
+              "zero_rate_amount": 3200,
+              "fifteen_percent_amount": 0,
+              "twenty_percent_amount": 0,
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 17185,
+                "lower_inclusive": 17150,
+                "upper_exclusive": 17200,
+                "column": "single",
+                "pdf_page": 5,
+                "tax": 1829
+              },
+              "tax_at_15_percent": "0.00",
+              "tax_at_20_percent": "0.00",
+              "all_ordinary_comparison": {
+                "method": "IRS Tax Table",
+                "input": 20385,
+                "lower_inclusive": 20350,
+                "upper_exclusive": 20400,
+                "column": "single",
+                "pdf_page": 5,
+                "tax": 2213
+              },
+              "line16": 1829
+            }
+          }
+        },
+        {
+          "year": 2025,
+          "formType": "1040",
+          "fields": {
+            "interest": 950,
+            "dividends": 2300,
+            "capitalGains": 500,
+            "otherIncome": 0,
+            "totalIncome": 38563,
+            "adjustments": 0,
+            "agi": 38563,
+            "taxableIncome": 14813,
+            "totalTax": 1205,
+            "wagesTotal": 0,
+            "reportedDeduction": 17750,
+            "iraTaxable": 0,
+            "pensionTaxable": 25000,
+            "socialSecurityTaxable": 9813,
+            "qbiDeduction": 0,
+            "additionalDeductions": 6000,
+            "charitableDeduction2021": null,
+            "totalDeductions": 23750,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 2300,
+            "netLongTermCapitalGain": 500,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 23000,
+            "taxBeforeCredits": 1205
+          },
+          "calculationAudit": {
+            "social_security": {
+              "gross_benefits": 23000,
+              "other_income": 28750,
+              "combined_income": "40250",
+              "unrounded_taxable_benefits": "9812.50",
+              "line6b": 9813
+            },
+            "tax": {
+              "method": "Qualified Dividends and Capital Gain Tax Worksheet",
+              "taxable_income": 14813,
+              "preferential_income": 2800,
+              "ordinary_income": 12013,
+              "zero_rate_amount": 2800,
+              "fifteen_percent_amount": 0,
+              "twenty_percent_amount": 0,
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 12013,
+                "lower_inclusive": 12000,
+                "upper_exclusive": 12050,
+                "column": "single",
+                "pdf_page": 4,
+                "tax": 1205
+              },
+              "tax_at_15_percent": "0.00",
+              "tax_at_20_percent": "0.00",
+              "all_ordinary_comparison": {
+                "method": "IRS Tax Table",
+                "input": 14813,
+                "lower_inclusive": 14800,
+                "upper_exclusive": 14850,
+                "column": "single",
+                "pdf_page": 4,
+                "tax": 1541
+              },
+              "line16": 1205
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "freelancer",
+      "label": "Freelancer / 1099",
+      "years": [
+        {
+          "year": 2021,
+          "formType": "1040",
+          "fields": {
+            "interest": 50,
+            "dividends": 0,
+            "capitalGains": 0,
+            "otherIncome": 8000,
+            "totalIncome": 53050,
+            "adjustments": 565,
+            "agi": 52485,
+            "taxableIncome": 38448,
+            "totalTax": 5542,
+            "wagesTotal": 45000,
+            "reportedDeduction": 12550,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 1487,
+            "additionalDeductions": null,
+            "charitableDeduction2021": 0,
+            "totalDeductions": 14037,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 1130,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 4412
+          },
+          "calculationAudit": {
+            "schedule_se": {
+              "profit": 8000,
+              "net_earnings": "7388.0000",
+              "social_security_tax_working": "916.1120000",
+              "medicare_tax_working": "214.2520000",
+              "line12_total": 1130,
+              "deductible_half": 565
+            },
+            "form8995": {
+              "qbi": 7435,
+              "twenty_percent_qbi": 1487,
+              "taxable_before_qbi": 39935,
+              "income_limit": 7987,
+              "deduction": 1487
+            },
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 38448,
+                "lower_inclusive": 38400,
+                "upper_exclusive": 38450,
+                "column": "single",
+                "pdf_page": 7,
+                "tax": 4412
+              },
+              "line16": 4412
+            }
+          }
+        },
+        {
+          "year": 2022,
+          "formType": "1040",
+          "fields": {
+            "interest": 60,
+            "dividends": 0,
+            "capitalGains": 0,
+            "otherIncome": 32000,
+            "totalIncome": 42060,
+            "adjustments": 2261,
+            "agi": 39799,
+            "taxableIncome": 21479,
+            "totalTax": 6893,
+            "wagesTotal": 10000,
+            "reportedDeduction": 12950,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 5370,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 18320,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 4521,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 2372
+          },
+          "calculationAudit": {
+            "schedule_se": {
+              "profit": 32000,
+              "net_earnings": "29552.0000",
+              "social_security_tax_working": "3664.4480000",
+              "medicare_tax_working": "857.0080000",
+              "line12_total": 4521,
+              "deductible_half": 2261
+            },
+            "form8995": {
+              "qbi": 29739,
+              "twenty_percent_qbi": 5948,
+              "taxable_before_qbi": 26849,
+              "income_limit": 5370,
+              "deduction": 5370
+            },
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 21479,
+                "lower_inclusive": 21450,
+                "upper_exclusive": 21500,
+                "column": "single",
+                "pdf_page": 6,
+                "tax": 2372
+              },
+              "line16": 2372
+            }
+          }
+        },
+        {
+          "year": 2023,
+          "formType": "1040",
+          "fields": {
+            "interest": 40,
+            "dividends": 0,
+            "capitalGains": 0,
+            "otherIncome": 38000,
+            "totalIncome": 38040,
+            "adjustments": 2685,
+            "agi": 35355,
+            "taxableIncome": 17204,
+            "totalTax": 7216,
+            "wagesTotal": 0,
+            "reportedDeduction": 13850,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 4301,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 18151,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 5369,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 1847
+          },
+          "calculationAudit": {
+            "schedule_se": {
+              "profit": 38000,
+              "net_earnings": "35093.0000",
+              "social_security_tax_working": "4351.5320000",
+              "medicare_tax_working": "1017.6970000",
+              "line12_total": 5369,
+              "deductible_half": 2685
+            },
+            "form8995": {
+              "qbi": 35315,
+              "twenty_percent_qbi": 7063,
+              "taxable_before_qbi": 21505,
+              "income_limit": 4301,
+              "deduction": 4301
+            },
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 17204,
+                "lower_inclusive": 17200,
+                "upper_exclusive": 17250,
+                "column": "single",
+                "pdf_page": 5,
+                "tax": 1847
+              },
+              "line16": 1847
+            }
+          }
+        },
+        {
+          "year": 2024,
+          "formType": "1040",
+          "fields": {
+            "interest": 80,
+            "dividends": 0,
+            "capitalGains": 0,
+            "otherIncome": 62000,
+            "totalIncome": 62080,
+            "adjustments": 4380,
+            "agi": 57700,
+            "taxableIncome": 34480,
+            "totalTax": 12665,
+            "wagesTotal": 0,
+            "reportedDeduction": 14600,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 8620,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 23220,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 8760,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 3905
+          },
+          "calculationAudit": {
+            "schedule_se": {
+              "profit": 62000,
+              "net_earnings": "57257.0000",
+              "social_security_tax_working": "7099.8680000",
+              "medicare_tax_working": "1660.4530000",
+              "line12_total": 8760,
+              "deductible_half": 4380
+            },
+            "form8995": {
+              "qbi": 57620,
+              "twenty_percent_qbi": 11524,
+              "taxable_before_qbi": 43100,
+              "income_limit": 8620,
+              "deduction": 8620
+            },
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 34480,
+                "lower_inclusive": 34450,
+                "upper_exclusive": 34500,
+                "column": "single",
+                "pdf_page": 7,
+                "tax": 3905
+              },
+              "line16": 3905
+            }
+          }
+        },
+        {
+          "year": 2025,
+          "formType": "1040",
+          "fields": {
+            "interest": 120,
+            "dividends": 0,
+            "capitalGains": 0,
+            "otherIncome": 85000,
+            "totalIncome": 85120,
+            "adjustments": 6005,
+            "agi": 79115,
+            "taxableIncome": 50692,
+            "totalTax": 18073,
+            "wagesTotal": 0,
+            "reportedDeduction": 15750,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 12673,
+            "additionalDeductions": 0,
+            "charitableDeduction2021": null,
+            "totalDeductions": 28423,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 0,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 12010,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 6063
+          },
+          "calculationAudit": {
+            "schedule_se": {
+              "profit": 85000,
+              "net_earnings": "78497.5000",
+              "social_security_tax_working": "9733.6900000",
+              "medicare_tax_working": "2276.4275000",
+              "line12_total": 12010,
+              "deductible_half": 6005
+            },
+            "form8995": {
+              "qbi": 78995,
+              "twenty_percent_qbi": 15799,
+              "taxable_before_qbi": 63365,
+              "income_limit": 12673,
+              "deduction": 12673
+            },
+            "tax": {
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 50692,
+                "lower_inclusive": 50650,
+                "upper_exclusive": 50700,
+                "column": "single",
+                "pdf_page": 8,
+                "tax": 6063
+              },
+              "line16": 6063
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "equity-comp",
+      "label": "Tech Employee \u2014 Stock Sale Year",
+      "years": [
+        {
+          "year": 2021,
+          "formType": "1040",
+          "fields": {
+            "interest": 300,
+            "dividends": 400,
+            "capitalGains": 3000,
+            "otherIncome": 0,
+            "totalIncome": 123700,
+            "adjustments": 0,
+            "agi": 123700,
+            "taxableIncome": 111150,
+            "totalTax": 20391,
+            "wagesTotal": 120000,
+            "reportedDeduction": 12550,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": 0,
+            "totalDeductions": 12550,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 400,
+            "netLongTermCapitalGain": 3000,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 20391
+          },
+          "calculationAudit": {
+            "tax": {
+              "method": "Qualified Dividends and Capital Gain Tax Worksheet",
+              "taxable_income": 111150,
+              "preferential_income": 3400,
+              "ordinary_income": 107750,
+              "zero_rate_amount": 0,
+              "fifteen_percent_amount": 3400,
+              "twenty_percent_amount": 0,
+              "ordinary": {
+                "method": "Tax Computation Worksheet/rate schedule",
+                "input": 107750,
+                "unrounded_tax": "19881.00"
+              },
+              "tax_at_15_percent": "510.00",
+              "tax_at_20_percent": "0.00",
+              "all_ordinary_comparison": {
+                "method": "Tax Computation Worksheet/rate schedule",
+                "input": 111150,
+                "unrounded_tax": "20697.00"
+              },
+              "line16": 20391
+            }
+          }
+        },
+        {
+          "year": 2022,
+          "formType": "1040",
+          "fields": {
+            "interest": 350,
+            "dividends": 450,
+            "capitalGains": 4000,
+            "otherIncome": 0,
+            "totalIncome": 132800,
+            "adjustments": 0,
+            "agi": 132800,
+            "taxableIncome": 119850,
+            "totalTax": 22199,
+            "wagesTotal": 128000,
+            "reportedDeduction": 12950,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 12950,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 450,
+            "netLongTermCapitalGain": 4000,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 22199
+          },
+          "calculationAudit": {
+            "tax": {
+              "method": "Qualified Dividends and Capital Gain Tax Worksheet",
+              "taxable_income": 119850,
+              "preferential_income": 4450,
+              "ordinary_income": 115400,
+              "zero_rate_amount": 0,
+              "fifteen_percent_amount": 4450,
+              "twenty_percent_amount": 0,
+              "ordinary": {
+                "method": "Tax Computation Worksheet/rate schedule",
+                "input": 115400,
+                "unrounded_tax": "21531.50"
+              },
+              "tax_at_15_percent": "667.50",
+              "tax_at_20_percent": "0.00",
+              "all_ordinary_comparison": {
+                "method": "Tax Computation Worksheet/rate schedule",
+                "input": 119850,
+                "unrounded_tax": "22599.50"
+              },
+              "line16": 22199
+            }
+          }
+        },
+        {
+          "year": 2023,
+          "formType": "1040",
+          "fields": {
+            "interest": 400,
+            "dividends": 500,
+            "capitalGains": 85000,
+            "otherIncome": 0,
+            "totalIncome": 220900,
+            "adjustments": 0,
+            "agi": 220900,
+            "taxableIncome": 207050,
+            "totalTax": 36191,
+            "wagesTotal": 135000,
+            "reportedDeduction": 13850,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 13850,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 500,
+            "netLongTermCapitalGain": 85000,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 794,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 35397
+          },
+          "calculationAudit": {
+            "niit": {
+              "net_investment_income": 85900,
+              "magi_excess": 20900,
+              "tax": 794
+            },
+            "tax": {
+              "method": "Qualified Dividends and Capital Gain Tax Worksheet",
+              "taxable_income": 207050,
+              "preferential_income": 85500,
+              "ordinary_income": 121550,
+              "zero_rate_amount": 0,
+              "fifteen_percent_amount": 85500,
+              "twenty_percent_amount": 0,
+              "ordinary": {
+                "method": "Tax Computation Worksheet/rate schedule",
+                "input": 121550,
+                "unrounded_tax": "22572.00"
+              },
+              "tax_at_15_percent": "12825.00",
+              "tax_at_20_percent": "0.00",
+              "all_ordinary_comparison": {
+                "method": "Tax Computation Worksheet/rate schedule",
+                "input": 207050,
+                "unrounded_tax": "45088.00"
+              },
+              "line16": 35397
+            }
+          }
+        },
+        {
+          "year": 2024,
+          "formType": "1040",
+          "fields": {
+            "interest": 450,
+            "dividends": 600,
+            "capitalGains": 6000,
+            "otherIncome": 0,
+            "totalIncome": 147050,
+            "adjustments": 0,
+            "agi": 147050,
+            "taxableIncome": 132450,
+            "totalTax": 24237,
+            "wagesTotal": 140000,
+            "reportedDeduction": 14600,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 14600,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 600,
+            "netLongTermCapitalGain": 6000,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 24237
+          },
+          "calculationAudit": {
+            "tax": {
+              "method": "Qualified Dividends and Capital Gain Tax Worksheet",
+              "taxable_income": 132450,
+              "preferential_income": 6600,
+              "ordinary_income": 125850,
+              "zero_rate_amount": 0,
+              "fifteen_percent_amount": 6600,
+              "twenty_percent_amount": 0,
+              "ordinary": {
+                "method": "Tax Computation Worksheet/rate schedule",
+                "input": 125850,
+                "unrounded_tax": "23246.50"
+              },
+              "tax_at_15_percent": "990.00",
+              "tax_at_20_percent": "0.00",
+              "all_ordinary_comparison": {
+                "method": "Tax Computation Worksheet/rate schedule",
+                "input": 132450,
+                "unrounded_tax": "24830.50"
+              },
+              "line16": 24237
+            }
+          }
+        },
+        {
+          "year": 2025,
+          "formType": "1040",
+          "fields": {
+            "interest": 500,
+            "dividends": 700,
+            "capitalGains": 5000,
+            "otherIncome": 0,
+            "totalIncome": 154200,
+            "adjustments": 0,
+            "agi": 154200,
+            "taxableIncome": 138450,
+            "totalTax": 25562,
+            "wagesTotal": 148000,
+            "reportedDeduction": 15750,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": 0,
+            "charitableDeduction2021": null,
+            "totalDeductions": 15750,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 700,
+            "netLongTermCapitalGain": 5000,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 25562
+          },
+          "calculationAudit": {
+            "tax": {
+              "method": "Qualified Dividends and Capital Gain Tax Worksheet",
+              "taxable_income": 138450,
+              "preferential_income": 5700,
+              "ordinary_income": 132750,
+              "zero_rate_amount": 0,
+              "fifteen_percent_amount": 5700,
+              "twenty_percent_amount": 0,
+              "ordinary": {
+                "method": "Tax Computation Worksheet/rate schedule",
+                "input": 132750,
+                "unrounded_tax": "24707.00"
+              },
+              "tax_at_15_percent": "855.00",
+              "tax_at_20_percent": "0.00",
+              "all_ordinary_comparison": {
+                "method": "Tax Computation Worksheet/rate schedule",
+                "input": 138450,
+                "unrounded_tax": "26075.00"
+              },
+              "line16": 25562
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "re-investor",
+      "label": "W-2 income and rental activity",
+      "years": [
+        {
+          "year": 2021,
+          "formType": "1040",
+          "fields": {
+            "interest": 300,
+            "dividends": 200,
+            "capitalGains": 0,
+            "otherIncome": 0,
+            "totalIncome": 95500,
+            "adjustments": 0,
+            "agi": 95500,
+            "taxableIncome": 82950,
+            "totalTax": 13989,
+            "wagesTotal": 95000,
+            "reportedDeduction": 12550,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": 0,
+            "totalDeductions": 12550,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 200,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 13989
+          },
+          "calculationAudit": {
+            "rental_qbi": {
+              "prior_loss_carryforward": 0,
+              "current_qualified_rental_income": 0,
+              "net_qbi_after_carryforward": 0,
+              "deduction": 0,
+              "next_loss_carryforward": 0
+            },
+            "tax": {
+              "method": "Qualified Dividends and Capital Gain Tax Worksheet",
+              "taxable_income": 82950,
+              "preferential_income": 200,
+              "ordinary_income": 82750,
+              "zero_rate_amount": 0,
+              "fifteen_percent_amount": 200,
+              "twenty_percent_amount": 0,
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 82750,
+                "lower_inclusive": 82750,
+                "upper_exclusive": 82800,
+                "column": "single",
+                "pdf_page": 12,
+                "tax": 13959
+              },
+              "tax_at_15_percent": "30.00",
+              "tax_at_20_percent": "0.00",
+              "all_ordinary_comparison": {
+                "method": "IRS Tax Table",
+                "input": 82950,
+                "lower_inclusive": 82950,
+                "upper_exclusive": 83000,
+                "column": "single",
+                "pdf_page": 12,
+                "tax": 14003
+              },
+              "line16": 13989
+            }
+          }
+        },
+        {
+          "year": 2022,
+          "formType": "1040",
+          "fields": {
+            "interest": 350,
+            "dividends": 250,
+            "capitalGains": 0,
+            "otherIncome": -8000,
+            "totalIncome": 90600,
+            "adjustments": 0,
+            "agi": 90600,
+            "taxableIncome": 77650,
+            "totalTax": 12689,
+            "wagesTotal": 98000,
+            "reportedDeduction": 12950,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 12950,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 250,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 12689
+          },
+          "calculationAudit": {
+            "rental_allowance": {
+              "magi": 98600,
+              "maximum_special_allowance": 25000.0,
+              "loss_claimed": 8000
+            },
+            "rental_qbi": {
+              "prior_loss_carryforward": 0,
+              "current_qualified_rental_income": -8000,
+              "net_qbi_after_carryforward": -8000,
+              "deduction": 0,
+              "next_loss_carryforward": 8000
+            },
+            "tax": {
+              "method": "Qualified Dividends and Capital Gain Tax Worksheet",
+              "taxable_income": 77650,
+              "preferential_income": 250,
+              "ordinary_income": 77400,
+              "zero_rate_amount": 0,
+              "fifteen_percent_amount": 250,
+              "twenty_percent_amount": 0,
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 77400,
+                "lower_inclusive": 77400,
+                "upper_exclusive": 77450,
+                "column": "single",
+                "pdf_page": 12,
+                "tax": 12651
+              },
+              "tax_at_15_percent": "37.50",
+              "tax_at_20_percent": "0.00",
+              "all_ordinary_comparison": {
+                "method": "IRS Tax Table",
+                "input": 77650,
+                "lower_inclusive": 77650,
+                "upper_exclusive": 77700,
+                "column": "single",
+                "pdf_page": 12,
+                "tax": 12706
+              },
+              "line16": 12689
+            }
+          }
+        },
+        {
+          "year": 2023,
+          "formType": "1040",
+          "fields": {
+            "interest": 400,
+            "dividends": 300,
+            "capitalGains": 0,
+            "otherIncome": -15000,
+            "totalIncome": 86700,
+            "adjustments": 0,
+            "agi": 86700,
+            "taxableIncome": 72850,
+            "totalTax": 11319,
+            "wagesTotal": 101000,
+            "reportedDeduction": 13850,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 13850,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 300,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 11319
+          },
+          "calculationAudit": {
+            "rental_allowance": {
+              "magi": 101700,
+              "maximum_special_allowance": 24150.0,
+              "loss_claimed": 15000
+            },
+            "rental_qbi": {
+              "prior_loss_carryforward": 8000,
+              "current_qualified_rental_income": -15000,
+              "net_qbi_after_carryforward": -23000,
+              "deduction": 0,
+              "next_loss_carryforward": 23000
+            },
+            "tax": {
+              "method": "Qualified Dividends and Capital Gain Tax Worksheet",
+              "taxable_income": 72850,
+              "preferential_income": 300,
+              "ordinary_income": 72550,
+              "zero_rate_amount": 0,
+              "fifteen_percent_amount": 300,
+              "twenty_percent_amount": 0,
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 72550,
+                "lower_inclusive": 72550,
+                "upper_exclusive": 72600,
+                "column": "single",
+                "pdf_page": 11,
+                "tax": 11274
+              },
+              "tax_at_15_percent": "45.00",
+              "tax_at_20_percent": "0.00",
+              "all_ordinary_comparison": {
+                "method": "IRS Tax Table",
+                "input": 72850,
+                "lower_inclusive": 72850,
+                "upper_exclusive": 72900,
+                "column": "single",
+                "pdf_page": 11,
+                "tax": 11340
+              },
+              "line16": 11319
+            }
+          }
+        },
+        {
+          "year": 2024,
+          "formType": "1040",
+          "fields": {
+            "interest": 450,
+            "dividends": 350,
+            "capitalGains": 0,
+            "otherIncome": -6000,
+            "totalIncome": 98800,
+            "adjustments": 0,
+            "agi": 98800,
+            "taxableIncome": 84200,
+            "totalTax": 13559,
+            "wagesTotal": 104000,
+            "reportedDeduction": 14600,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": null,
+            "charitableDeduction2021": null,
+            "totalDeductions": 14600,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 350,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 13559
+          },
+          "calculationAudit": {
+            "rental_allowance": {
+              "magi": 104800,
+              "maximum_special_allowance": 22600.0,
+              "loss_claimed": 6000
+            },
+            "rental_qbi": {
+              "prior_loss_carryforward": 23000,
+              "current_qualified_rental_income": -6000,
+              "net_qbi_after_carryforward": -29000,
+              "deduction": 0,
+              "next_loss_carryforward": 29000
+            },
+            "tax": {
+              "method": "Qualified Dividends and Capital Gain Tax Worksheet",
+              "taxable_income": 84200,
+              "preferential_income": 350,
+              "ordinary_income": 83850,
+              "zero_rate_amount": 0,
+              "fifteen_percent_amount": 350,
+              "twenty_percent_amount": 0,
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 83850,
+                "lower_inclusive": 83850,
+                "upper_exclusive": 83900,
+                "column": "single",
+                "pdf_page": 12,
+                "tax": 13506
+              },
+              "tax_at_15_percent": "52.50",
+              "tax_at_20_percent": "0.00",
+              "all_ordinary_comparison": {
+                "method": "IRS Tax Table",
+                "input": 84200,
+                "lower_inclusive": 84200,
+                "upper_exclusive": 84250,
+                "column": "single",
+                "pdf_page": 13,
+                "tax": 13583
+              },
+              "line16": 13559
+            }
+          }
+        },
+        {
+          "year": 2025,
+          "formType": "1040",
+          "fields": {
+            "interest": 500,
+            "dividends": 400,
+            "capitalGains": 0,
+            "otherIncome": 5000,
+            "totalIncome": 112900,
+            "adjustments": 0,
+            "agi": 112900,
+            "taxableIncome": 97150,
+            "totalTax": 16265,
+            "wagesTotal": 107000,
+            "reportedDeduction": 15750,
+            "iraTaxable": 0,
+            "pensionTaxable": 0,
+            "socialSecurityTaxable": 0,
+            "qbiDeduction": 0,
+            "additionalDeductions": 0,
+            "charitableDeduction2021": null,
+            "totalDeductions": 15750,
+            "taxableScholarships": null
+          },
+          "demoOnlyMetadata": {
+            "filingStatus": "single",
+            "deductionType": "standard",
+            "qualifiedDividends": 400,
+            "netLongTermCapitalGain": 0,
+            "nonrefundableCredits": 0,
+            "otherTaxes": 0,
+            "socialSecurityGross": 0,
+            "taxBeforeCredits": 16265
+          },
+          "calculationAudit": {
+            "rental_qbi": {
+              "prior_loss_carryforward": 29000,
+              "current_qualified_rental_income": 5000,
+              "net_qbi_after_carryforward": -24000,
+              "deduction": 0,
+              "next_loss_carryforward": 24000
+            },
+            "tax": {
+              "method": "Qualified Dividends and Capital Gain Tax Worksheet",
+              "taxable_income": 97150,
+              "preferential_income": 400,
+              "ordinary_income": 96750,
+              "zero_rate_amount": 0,
+              "fifteen_percent_amount": 400,
+              "twenty_percent_amount": 0,
+              "ordinary": {
+                "method": "IRS Tax Table",
+                "input": 96750,
+                "lower_inclusive": 96750,
+                "upper_exclusive": 96800,
+                "column": "single",
+                "pdf_page": 13,
+                "tax": 16205
+              },
+              "tax_at_15_percent": "60.00",
+              "tax_at_20_percent": "0.00",
+              "all_ordinary_comparison": {
+                "method": "IRS Tax Table",
+                "input": 97150,
+                "lower_inclusive": 97150,
+                "upper_exclusive": 97200,
+                "column": "single",
+                "pdf_page": 13,
+                "tax": 16293
+              },
+              "line16": 16265
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

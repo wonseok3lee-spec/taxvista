@@ -1,0 +1,449 @@
+{
+  "schemaVersion": 1,
+  "ratioUnits": "Fractions unless explicitly named percentagePoints. Float assertion tolerance 1e-10; money/whole-dollar fixtures exact.",
+  "calculationCases": [
+    {
+      "id": "gap-cagr",
+      "years": [
+        2021,
+        2025
+      ],
+      "income": [
+        50000,
+        100000
+      ],
+      "tax": [
+        5000,
+        10000
+      ],
+      "expected": {
+        "elapsedYears": 4,
+        "cumulativeIncomeChange": 1,
+        "incomeCagr": 0.18920711500272103,
+        "afterTaxCagr": 0.18920711500272103,
+        "insightYearOrder": [
+          2025,
+          2021
+        ],
+        "chartYearOrder": [
+          2021,
+          2025
+        ],
+        "comparisonCaption": "Compared with 2021 · 4-year interval",
+        "neverSay": "prior year"
+      }
+    },
+    {
+      "id": "filter-to-one-year",
+      "inputYears": [
+        2021,
+        2025
+      ],
+      "selectedYears": [
+        2025
+      ],
+      "expected": {
+        "trendYearCount": 1,
+        "firstYear": 2025,
+        "lastYear": 2025,
+        "incomeCagr": null,
+        "priorSelectedYear": null,
+        "insightYearOrder": [
+          2025
+        ],
+        "reportYearsDefault": [
+          2025
+        ],
+        "noNarrativeMentionOfExcludedYear": 2021
+      }
+    },
+    {
+      "id": "different-denominators",
+      "record": {
+        "totalIncome": 100000,
+        "agi": 100000,
+        "taxableIncome": 80000,
+        "totalTax": 16000
+      },
+      "expected": {
+        "taxToIncome": 0.16,
+        "taxToTaxable": 0.2,
+        "incomeAfterTotalTax": 84000,
+        "incomeAfterTotalTaxRatio": 0.84,
+        "agiMinusTaxableRatio": 0.2
+      }
+    },
+    {
+      "id": "taxable-zero-other-tax",
+      "record": {
+        "totalIncome": 10000,
+        "agi": 10000,
+        "taxableIncome": 0,
+        "totalTax": 1400
+      },
+      "expected": {
+        "taxToIncome": 0.14,
+        "taxToTaxable": null,
+        "incomeAfterTotalTax": 8600,
+        "hardError": false
+      }
+    },
+    {
+      "id": "zero-total-income",
+      "record": {
+        "totalIncome": 0,
+        "agi": 0,
+        "taxableIncome": 0,
+        "totalTax": 1000
+      },
+      "expected": {
+        "taxToIncome": null,
+        "taxToTaxable": null,
+        "incomeAfterTotalTax": -1000,
+        "incomeAfterTotalTaxRatio": null
+      }
+    },
+    {
+      "id": "negative-total-income",
+      "record": {
+        "totalIncome": -10000,
+        "agi": -10000,
+        "taxableIncome": 0,
+        "totalTax": 500
+      },
+      "expected": {
+        "taxToIncome": null,
+        "taxToTaxable": null,
+        "incomeAfterTotalTax": -10500,
+        "hardError": false
+      }
+    },
+    {
+      "id": "negative-taxable-block",
+      "record": {
+        "totalIncome": 50000,
+        "agi": 50000,
+        "taxableIncome": -1000,
+        "totalTax": 1000
+      },
+      "expected": {
+        "hardError": true,
+        "pureFunctionTaxToTaxable": null
+      }
+    },
+    {
+      "id": "negative-tax-block",
+      "record": {
+        "totalIncome": 50000,
+        "agi": 50000,
+        "taxableIncome": 40000,
+        "totalTax": -100
+      },
+      "expected": {
+        "hardError": true
+      }
+    },
+    {
+      "id": "zero-start",
+      "years": [
+        2021,
+        2025
+      ],
+      "income": [
+        0,
+        50000
+      ],
+      "expected": {
+        "dollarChange": 50000,
+        "percentageChange": null,
+        "incomeCagr": null
+      }
+    },
+    {
+      "id": "negative-start",
+      "years": [
+        2021,
+        2025
+      ],
+      "income": [
+        -10000,
+        20000
+      ],
+      "expected": {
+        "dollarChange": 30000,
+        "percentageChange": null,
+        "incomeCagr": null
+      }
+    },
+    {
+      "id": "zero-end",
+      "years": [
+        2021,
+        2025
+      ],
+      "income": [
+        50000,
+        0
+      ],
+      "expected": {
+        "dollarChange": -50000,
+        "percentageChange": -1,
+        "incomeCagr": null
+      }
+    },
+    {
+      "id": "small-positive-base",
+      "years": [
+        2021,
+        2025
+      ],
+      "income": [
+        5000,
+        10000
+      ],
+      "expected": {
+        "incomeCagr": 0.18920711500272103,
+        "smallBaseContext": true
+      }
+    },
+    {
+      "id": "deduction-floor",
+      "record": {
+        "totalIncome": 12000,
+        "adjustments": 2000,
+        "agi": 10000,
+        "reportedDeduction": 15000,
+        "totalDeductions": 15000,
+        "taxableIncome": 0,
+        "totalTax": 1000
+      },
+      "expected": {
+        "agiMinusTaxable": 10000,
+        "agiMinusTaxableRatio": 0.8333333333333334,
+        "deductionMismatchWarning": false,
+        "doNotEquateDifferenceWithDeduction": true
+      }
+    },
+    {
+      "id": "missing-adjustments",
+      "record": {
+        "totalIncome": 50000,
+        "adjustments": null,
+        "agi": 48000,
+        "taxableIncome": 33000,
+        "totalTax": 4000
+      },
+      "expected": {
+        "adjustmentReconciliationWarning": false,
+        "adjustmentsDisplay": "Not entered"
+      }
+    },
+    {
+      "id": "entered-zero-adjustments",
+      "record": {
+        "totalIncome": 50000,
+        "adjustments": 0,
+        "agi": 48000,
+        "taxableIncome": 33000,
+        "totalTax": 4000
+      },
+      "expected": {
+        "adjustmentReconciliationWarning": true
+      }
+    },
+    {
+      "id": "nr-not-double-counted",
+      "record": {
+        "formType": "1040-NR",
+        "totalIncome": 50000,
+        "agi": 50000,
+        "taxableIncome": 40000,
+        "totalTax": 7000,
+        "treatyExempt": 10000,
+        "necTax": 1000
+      },
+      "expected": {
+        "incomeAfterTotalTax": 43000,
+        "taxToIncome": 0.14,
+        "taxToTaxable": 0.175,
+        "nrContextVisible": true
+      }
+    },
+    {
+      "id": "loss-composition",
+      "record": {
+        "totalIncome": 45000,
+        "components": {
+          "wagesTotal": 60000,
+          "otherIncome": -15000,
+          "interest": null
+        }
+      },
+      "expected": {
+        "positiveTotal": 60000,
+        "lossTotal": 15000,
+        "componentSum": 45000,
+        "difference": 0,
+        "wagesShare": 1,
+        "interestShare": null,
+        "otherShare": null,
+        "complete": false
+      }
+    },
+    {
+      "id": "missing-all-composition",
+      "record": {
+        "totalIncome": 50000,
+        "components": {}
+      },
+      "expected": {
+        "positiveTotal": 0,
+        "compositionAvailable": false,
+        "message": "Income details were not entered."
+      }
+    },
+    {
+      "id": "rounding-rate-change",
+      "records": [
+        {
+          "year": 2024,
+          "totalIncome": 65420,
+          "totalTax": 6235
+        },
+        {
+          "year": 2025,
+          "totalIncome": 70480,
+          "totalTax": 6954
+        }
+      ],
+      "expected": {
+        "priorRatio": 0.09530724549067564,
+        "currentRatio": 0.09866628830874007,
+        "deltaPercentagePoints": 0.33590428180644283,
+        "deltaDisplay": "+0.34 percentage points"
+      }
+    },
+    {
+      "id": "rounding-share",
+      "positiveAmounts": [
+        9996,
+        4
+      ],
+      "expected": {
+        "exactShares": [
+          0.9996,
+          0.0004
+        ],
+        "noFalseSoleSourceStatement": true,
+        "doNotTruncateFirstTo99_9": true
+      }
+    }
+  ],
+  "parserCases": [
+    {
+      "input": "",
+      "value": null,
+      "status": "blank"
+    },
+    {
+      "input": "  ",
+      "value": null,
+      "status": "blank"
+    },
+    {
+      "input": "0",
+      "value": 0,
+      "status": "valid"
+    },
+    {
+      "input": "1,234.50",
+      "value": 1234.5,
+      "status": "valid"
+    },
+    {
+      "input": "$1,234",
+      "value": 1234,
+      "status": "valid"
+    },
+    {
+      "input": "-$3,000",
+      "value": -3000,
+      "status": "valid"
+    },
+    {
+      "input": "($3,000)",
+      "value": -3000,
+      "status": "valid"
+    },
+    {
+      "input": "(3,000)",
+      "value": -3000,
+      "status": "valid"
+    },
+    {
+      "input": "−3000",
+      "value": -3000,
+      "status": "valid"
+    },
+    {
+      "input": "-0",
+      "value": 0,
+      "status": "valid"
+    },
+    {
+      "input": "123abc",
+      "value": null,
+      "status": "invalid"
+    },
+    {
+      "input": "1,2,3",
+      "value": null,
+      "status": "invalid"
+    },
+    {
+      "input": "12.3.4",
+      "value": null,
+      "status": "invalid"
+    },
+    {
+      "input": "1e3",
+      "value": null,
+      "status": "invalid"
+    },
+    {
+      "input": "1e309",
+      "value": null,
+      "status": "invalid"
+    },
+    {
+      "input": "Infinity",
+      "value": null,
+      "status": "invalid"
+    },
+    {
+      "input": "NaN",
+      "value": null,
+      "status": "invalid"
+    },
+    {
+      "input": "--1",
+      "value": null,
+      "status": "invalid"
+    },
+    {
+      "input": "(3000",
+      "value": null,
+      "status": "invalid"
+    },
+    {
+      "input": "12 34",
+      "value": null,
+      "status": "invalid"
+    },
+    {
+      "input": "9007199254740992",
+      "value": null,
+      "status": "invalid"
+    }
+  ]
+}

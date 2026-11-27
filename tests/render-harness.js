@@ -1,14 +1,13 @@
 // tests/render-harness.js
-// Renders the REAL app component (src/TaxVista_Step1.jsx) headlessly — jsdom + React + Vite's SSR
-// module loader — and drives it the way a visitor would (pick a demo, or type figures into the
-// wizard), returning the visible text of every tab and of the print report.
+// Renders the REAL app (src/TaxVista_Step1.jsx, including the lazily loaded dashboard) headlessly with
+// jsdom + React + Vite's SSR module loader, and drives it the way a visitor would: open a sample, or
+// type figures into the entry flow. Returns the visible text of each page and of the print report.
 //
-// Used by tests/render-demos.js (baseline capture) and tests/focused.js (assertions on rendered output).
-// Charts: recharts renders axis ticks and legends here but not value labels; chart values are checked
-// through the tables and sentences instead.
+// Used by tests/focused.js (assertions) and tests/render-demos.js (text snapshots for diffing).
+// jsdom does not lay out the page: layout, contrast and print pagination are checked in a real
+// browser by tests/browser-check.mjs. Run from PowerShell on Windows (see CLAUDE.md, Section 9).
 //
-// boot({ date }) → app. `date` (optional) freezes "today" BEFORE the component module is evaluated,
-// so date-dependent module constants (the wizard's year window) see that date.
+// boot({ date }) → app. `date` (optional) freezes "today" before the app module is evaluated.
 
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -18,10 +17,10 @@ const projectDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".
 const require = createRequire(path.join(projectDir, "package.json"));
 const RealDate = Date;
 
-const BLOCK = new Set(["DIV", "P", "TR", "TABLE", "H1", "H2", "H3", "H4", "BR", "LI", "UL", "SECTION", "OPTION", "SELECT", "BUTTON", "LABEL", "THEAD", "TBODY", "svg", "text", "g", "INPUT"]);
+const BLOCK = new Set(["DIV", "P", "TR", "TABLE", "H1", "H2", "H3", "H4", "BR", "LI", "UL", "SECTION", "ARTICLE", "HEADER", "FOOTER", "OPTION", "SELECT", "BUTTON", "LABEL", "THEAD", "TBODY", "DT", "DD", "SUMMARY", "FIGURE", "LEGEND", "svg", "text", "g", "INPUT"]);
 
-// Visible text of a DOM subtree: one line per block element, table cells separated by " | ".
-export function textOf(root) {
+/** Visible text of a DOM subtree: one line per block, table cells separated by " | ". Hidden nodes are skipped. */
+export function textOf(root, { includeHidden = false } = {}) {
   if (!root) return "";
   const out = [];
   let cur = "";
@@ -31,12 +30,17 @@ export function textOf(root) {
     if (n.nodeType !== 1) return;
     const tag = n.tagName;
     if (tag === "STYLE" || tag === "SCRIPT" || tag === "defs" || tag === "clipPath") return;
-    const block = BLOCK.has(tag);
+    if (!includeHidden && n.hasAttribute?.("hidden")) return;
+    // Closed <details>: only the summary is visible.
+    const closedDetails = tag === "DETAILS" && !n.open && !includeHidden;
+    const block = BLOCK.has(tag) || tag === "DETAILS";
     if (block) flush();
-    if (tag === "INPUT") cur += `[input ${n.getAttribute("placeholder") ?? ""}=${n.value}]`;
+    if (tag === "INPUT" && n.type !== "checkbox" && n.type !== "radio") cur += `[input=${n.value}]`;
+    if (tag === "INPUT" && (n.type === "checkbox" || n.type === "radio")) cur += n.checked ? "[x] " : "[ ] ";
     if (tag === "SELECT") cur += `[select=${n.value}] `;
     let prevEl = false;
     for (const c of n.childNodes) {
+      if (closedDetails && !(c.nodeType === 1 && c.tagName === "SUMMARY")) continue;
       if (c.nodeType === 1 && prevEl) cur += " ";
       prevEl = c.nodeType === 1;
       walk(c);
@@ -48,15 +52,9 @@ export function textOf(root) {
   return out.join("\n") + "\n";
 }
 
-const FIELD_KEY_BY_LABEL = {
-  "W-2 Wages": "wages", "Treaty Exempt Income": "treatyExempt", "Taxable Interest": "interest", "Ordinary Dividends": "dividends",
-  "Capital Gain/Loss": "capitalGains", "Other Income": "otherIncome", "Total Income": "totalIncome", "Total ECI Income": "totalIncome",
-  "Adjustments to Income": "adjustments", "Adjusted Gross Income": "agi", "Standard/Itemized Deductions": "deductions",
-  "Itemized Deductions": "deductions", "Taxable Income": "taxableIncome", "NEC Tax": "necTax", "Total Tax": "totalTax",
-};
+export const PAGE_LABELS = { overview: "Overview", trends: "Trends", snapshot: "Year Snapshot", insights: "Insights", glossary: "Glossary", about: "About this report" };
 
 export async function boot({ date = null } = {}) {
-  // Freeze "today" if asked (only the no-argument constructor and Date.now are affected).
   if (date) {
     const fixed = new RealDate(date).getTime();
     globalThis.Date = class extends RealDate {
@@ -76,32 +74,38 @@ export async function boot({ date = null } = {}) {
   const storageWrites = [];
   window.fetch = (...a) => { netLog.push("fetch " + a[0]); return Promise.reject(new Error("blocked")); };
   window.navigator.sendBeacon = (...a) => { netLog.push("sendBeacon " + a[0]); return true; };
+  const XHR = window.XMLHttpRequest;
+  window.XMLHttpRequest = class extends XHR { open(m, u, ...r) { netLog.push(`xhr ${m} ${u}`); return super.open(m, u, ...r); } };
   const _set = window.Storage.prototype.setItem;
   window.Storage.prototype.setItem = function (k, v) { storageWrites.push(`${k}=${v}`); return _set.call(this, k, v); };
+  const historyUrls = [];
+  const _push = window.history.pushState.bind(window.history);
+  const _replace = window.history.replaceState.bind(window.history);
+  window.history.pushState = (s, t, u) => { historyUrls.push(String(u ?? "")); return _push(s, t, u); };
+  window.history.replaceState = (s, t, u) => { historyUrls.push(String(u ?? "")); return _replace(s, t, u); };
 
   class RO { constructor(cb) { this.cb = cb; } observe(el) { this.cb([{ target: el, contentRect: { width: 800, height: 300 } }], this); } unobserve() {} disconnect() {} }
   window.ResizeObserver = RO;
   window.HTMLElement.prototype.scrollIntoView = () => {};
   window.scrollTo = () => {};
-  window.print = () => {};
-  window.prompt = () => "Test User";
+  let printCalls = 0;
+  window.print = () => { printCalls++; };
+  window.matchMedia = window.matchMedia ?? ((q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }));
   window.HTMLElement.prototype.getBoundingClientRect = function () {
     if (this.id === "recharts_measurement_span") { const w = (this.textContent || "").length * 7; return { width: w, height: 14, top: 0, left: 0, right: w, bottom: 14, x: 0, y: 0 }; }
     return { width: 800, height: 300, top: 0, left: 0, right: 800, bottom: 300, x: 0, y: 0 };
   };
   for (const k of ["offsetWidth", "clientWidth"]) Object.defineProperty(window.HTMLElement.prototype, k, { configurable: true, get() { return 800; } });
   for (const k of ["offsetHeight", "clientHeight"]) Object.defineProperty(window.HTMLElement.prototype, k, { configurable: true, get() { return 300; } });
-  for (const k of ["window", "document", "navigator", "HTMLElement", "Element", "Node", "SVGElement", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame", "localStorage", "ResizeObserver", "MutationObserver", "Event", "MouseEvent", "CustomEvent"]) {
+  for (const k of ["window", "document", "navigator", "HTMLElement", "Element", "Node", "SVGElement", "getComputedStyle", "requestAnimationFrame", "cancelAnimationFrame", "localStorage", "ResizeObserver", "MutationObserver", "Event", "MouseEvent", "KeyboardEvent", "CustomEvent", "matchMedia"]) {
     try { Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: window[k] }); } catch { /* read-only global on this Node version */ }
   }
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-  // Silence the app's own console.log and collect warnings/errors for the caller.
   const consoleNoise = [];
   const orig = { error: console.error, warn: console.warn, log: console.log };
-  console.error = (...a) => consoleNoise.push("error: " + String(a[0]).slice(0, 200));
-  console.warn = (...a) => consoleNoise.push("warn: " + String(a[0]).slice(0, 200));
-  console.log = (...a) => { if (String(a[0]).startsWith("[TaxToBook]")) return; orig.log(...a); };
+  console.error = (...a) => consoleNoise.push("error: " + String(a[0]).slice(0, 300));
+  console.warn = (...a) => consoleNoise.push("warn: " + String(a[0]).slice(0, 300));
 
   const { createServer } = await import(pathToFileURL(require.resolve("vite")).href);
   const server = await createServer({
@@ -111,116 +115,136 @@ export async function boot({ date = null } = {}) {
     optimizeDeps: { noDiscovery: true, include: [] },
   });
   const App = (await server.ssrLoadModule("/src/TaxVista_Step1.jsx")).default;
+  // Load the lazy chunk once up front so the first report does not race the module loader.
+  await server.ssrLoadModule("/src/components/Dashboard.jsx");
   const React = require("react");
   const { createRoot } = require("react-dom/client");
   const act = React.act;
 
-  const q = (s) => window.document.querySelector(s);
-  const qa = (s) => [...window.document.querySelectorAll(s)];
-  const wait = (ms) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
-  const click = async (el) => { await act(async () => { el.dispatchEvent(new window.MouseEvent("click", { bubbles: true })); }); await wait(70); };
+  const doc = window.document;
+  const q = (s) => doc.querySelector(s);
+  const qa = (s) => [...doc.querySelectorAll(s)];
+  const wait = (ms) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+  const click = async (el) => {
+    if (!el) throw new Error("click: element not found");
+    await act(async () => { el.dispatchEvent(new window.MouseEvent("click", { bubbles: true })); });
+    await wait(20);
+  };
+  const label = (b) => (b.querySelector(".tt-long")?.textContent ?? b.textContent).replace(/\s+/g, " ").trim();
+  const button = (name, root = doc) => [...root.querySelectorAll("button")].find((b) => label(b) === name)
+    ?? [...root.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === name);
   const setSelect = async (sel, value) => {
     const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, "value").set;
     await act(async () => { setter.call(sel, String(value)); sel.dispatchEvent(new window.Event("change", { bubbles: true })); });
+    await wait(10);
   };
   const typeInto = async (input, value) => {
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
     await act(async () => { setter.call(input, String(value)); input.dispatchEvent(new window.Event("input", { bubbles: true })); });
     await act(async () => { input.dispatchEvent(new window.FocusEvent("focusout", { bubbles: true })); });
   };
+  const key = async (el, k) => {
+    await act(async () => { el.dispatchEvent(new window.KeyboardEvent("keydown", { key: k, bubbles: true })); });
+    await wait(10);
+  };
+  const waitFor = async (sel, ms = 8000) => {
+    const t0 = RealDate.now();
+    while (!q(sel)) {
+      if (RealDate.now() - t0 > ms) throw new Error(`timed out waiting for ${sel}`);
+      await wait(25);
+    }
+    return q(sel);
+  };
 
   let root = null;
   const mount = async () => {
-    if (root) { await act(async () => { root.unmount(); }); window.history.replaceState(null, "", "/"); }
-    root = createRoot(window.document.getElementById("root"));
+    if (root) { await act(async () => { root.unmount(); }); }
+    window.history.replaceState(null, "", "/");
+    root = createRoot(doc.getElementById("root"));
     await act(async () => { root.render(React.createElement(App)); });
   };
 
-  // Text of every dashboard tab + print report for whatever analysis is currently on screen.
-  const captureDashboard = async () => {
-    if (!q(".tv-dashboard")) throw new Error("dashboard is not on screen");
-    const navBtn = (label) => qa(".tv-nav-btn").find(b => b.textContent.includes(label));
-    const out = { vertical: {} };
-    for (const tab of ["Overview", "Horizontal", "Vertical", "Insights", "Glossary", "Caveats"]) {
-      await click(navBtn(tab));
-      if (tab === "Vertical") {
-        const years = [...q(".tv-vpicker").options].map(o => o.value);
-        for (const y of years) { await setSelect(q(".tv-vpicker"), y); out.vertical[y] = textOf(q(".tv-dashboard")); }
-        await setSelect(q(".tv-vpicker"), years[0]);
-      } else out[tab.toLowerCase()] = textOf(q(".tv-dashboard"));
+  const main = () => q("main#main");
+  const pageText = () => textOf(main());
+  const goPage = async (id) => { await click([...q(".tt-nav").querySelectorAll("button")].find((b) => b.textContent.trim() === PAGE_LABELS[id])); await waitFor("#tt-page-title"); };
+
+  const capturePages = async () => {
+    const out = { snapshot: {} };
+    for (const id of Object.keys(PAGE_LABELS)) {
+      await goPage(id);
+      if (id === "snapshot") {
+        const sel = q("#tt-snapshot-year");
+        const years = [...sel.options].map((o) => o.value);
+        for (const y of years) { await setSelect(q("#tt-snapshot-year"), y); out.snapshot[y] = pageText(); }
+        await setSelect(q("#tt-snapshot-year"), years[0]);
+      } else out[id] = pageText();
     }
-    out.print = textOf(q(".tv-print-report"));
+    out.print = textOf(q(".tt-report"));
+    out.toolbar = textOf(q(".tt-toolbar"));
     return out;
   };
 
-  // Wizard Step 3 as shown after "← Edit Data": per-year field values and the validator's warnings.
-  const captureWizard = async () => {
-    await act(async () => { window.history.back(); await new Promise(r => setTimeout(r, 60)); });
-    const step1 = textOf(q(".tv-wiz"));
-    for (let k = 0; k < 2; k++) { const nx = q(".tv-wiz-next"); if (nx && !q(".tv-wiz-year-tab")) await click(nx); }
-    const years = {};
-    const texts = [];
-    for (const tabBtn of qa(".tv-wiz-year-tab")) {
-      await click(tabBtn);
-      const first = q(".tv-wiz-input");
-      if (first) await act(async () => { first.dispatchEvent(new window.FocusEvent("focusout", { bubbles: true })); });
-      const year = Number(tabBtn.textContent.trim().slice(0, 4));
-      const fields = {};
-      for (const row of qa(".tv-wiz-field")) {
-        const label = row.querySelector(".tv-wiz-field-name")?.textContent.trim();
-        const key = FIELD_KEY_BY_LABEL[label];
-        if (key) fields[key] = row.querySelector("input").value;
-      }
-      years[year] = fields;
-      texts.push(textOf(q(".tv-wiz")));
-    }
-    const warnings = qa(".tv-wiz-warn > div").map(d => d.textContent.trim());
-    return { step1, years, warnings, text: texts.join("\n=====\n") };
-  };
-
   const app = {
-    window, netLog, storageWrites, consoleNoise,
-    demoOptions: async () => { await mount(); return [...q("#tv-demo-select").options].map(o => ({ id: o.value, label: o.textContent })); },
+    window, doc, q, qa, click, button, setSelect, typeInto, key, wait, waitFor, textOf, mount, pageText, goPage, capturePages,
+    netLog, storageWrites, consoleNoise, historyUrls,
+    get printCalls() { return printCalls; },
 
-    // Load a landing-page demo exactly as the "Preview →" button does.
-    renderDemo: async (id) => {
+    sampleOptions: async () => {
       await mount();
-      await setSelect(q("#tv-demo-select"), id);
-      const landing = textOf(q(".tv-header")) + "---\n" + textOf(q(".tv-privacy"));
-      await click(q(".tv-demo-case-btn"));
-      const dash = await captureDashboard();
-      const wizard = await captureWizard();
-      return { landing, ...dash, wizard };
+      return [...q("#tt-sample-select").options].map((o) => ({ id: o.value, label: o.textContent }));
     },
 
-    // Type a case into the wizard: entries = [{ year, form?: "1040" | "1040-NR", fields: { wages: "…", … } }]
-    renderCustom: async (entries) => {
+    /** Open a sample exactly as the landing page does. */
+    openSample: async (id) => {
       await mount();
+      const landing = textOf(q("#root"), { includeHidden: false });
+      await click(button("Try a sample"));
+      await setSelect(q("#tt-sample-select"), id);
+      const chooser = textOf(q("#tt-samples"));
+      await click(button("Open sample"));
+      await waitFor("#tt-page-title");
+      return { landing, chooser };
+    },
+
+    /** Type a case into the entry flow. entries = [{ year, form?: "1040" | "1040-NR", fields: { key: "…" } }]. */
+    enter: async (entries, { analyze = true } = {}) => {
+      await mount();
+      await click(button("Start with my figures"));
+      const yearsOffered = qa(".tt-year-choices input").map((i) => Number(i.parentElement.textContent.trim()));
       for (const e of entries) {
-        const btn = qa(".tv-wiz-year-btn").find(b => b.textContent.trim() === String(e.year));
-        if (!btn) throw new Error(`year ${e.year} is not offered by the wizard (offered: ${qa(".tv-wiz-year-btn").map(b => b.textContent.trim()).join(", ")})`);
-        await click(btn);
+        const box = qa(".tt-year-choices label").find((l) => l.textContent.trim() === String(e.year))?.querySelector("input");
+        if (!box) throw new Error(`year ${e.year} is not offered (offered: ${yearsOffered.join(", ")})`);
+        await click(box);
       }
-      await click(q(".tv-wiz-next"));
+      await click(button("Next: choose forms"));
       for (const e of entries) {
         if ((e.form ?? "1040") === "1040") continue;
-        const row = qa(".tv-wiz-form-row").find(r => r.querySelector(".tv-wiz-form-year").textContent.trim() === String(e.year));
-        await click([...row.querySelectorAll("button")].find(b => b.textContent.trim() === e.form));
+        await click(q(`input[name="form-${e.year}"][value="${e.form}"]`));
       }
-      await click(q(".tv-wiz-next"));
+      await click(button("Next: enter figures"));
       for (const e of entries) {
-        await click(qa(".tv-wiz-year-tab").find(b => b.textContent.trim().startsWith(String(e.year))));
-        for (const row of qa(".tv-wiz-field")) {
-          const key = FIELD_KEY_BY_LABEL[row.querySelector(".tv-wiz-field-name")?.textContent.trim()];
-          if (key && e.fields[key] != null) await typeInto(row.querySelector("input"), e.fields[key]);
+        await click(qa(".tt-year-tab").find((b) => b.textContent.trim().startsWith(String(e.year))));
+        for (const d of qa("details")) d.open = true;
+        for (const [k, v] of Object.entries(e.fields)) {
+          const input = q(`input[data-field="${k}"]`);
+          if (!input) throw new Error(`${e.year} ${e.form ?? "1040"}: no input for ${k}`);
+          await typeInto(input, v);
         }
       }
-      const warnings = qa(".tv-wiz-warn > div").map(d => d.textContent.trim());
-      const analyze = qa(".tv-wiz-next").find(b => b.textContent.includes("Analyze"));
-      if (analyze.disabled) throw new Error("Analyze button is disabled — a required field is missing");
-      await click(analyze);
-      const dash = await captureDashboard();
-      return { warnings, ...dash };
+      const analyzeBtn = button("Analyze");
+      const state = {
+        yearsOffered,
+        canAnalyze: !analyzeBtn.disabled,
+        warnings: qa(".tt-warnings .tt-msg-item span").map((s) => s.textContent.trim()),
+        fieldErrors: qa(".tt-error-text").map((s) => s.textContent.trim()),
+        wizardText: textOf(q("main#main")),
+      };
+      if (analyze) {
+        if (analyzeBtn.disabled) throw new Error("Analyze is disabled: " + textOf(q("#tt-analyze-note")));
+        await click(analyzeBtn);
+        await waitFor("#tt-page-title");
+      }
+      return state;
     },
 
     close: async () => {

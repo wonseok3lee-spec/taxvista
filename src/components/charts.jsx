@@ -1,0 +1,209 @@
+// Charts. Years run oldest → newest on a numeric calendar-year axis, so gaps keep proportional
+// spacing. Lines are straight segments between entered years (no smoothing or interpolation).
+// Hovering a chart changes nothing outside the chart. Every chart has a legend that does not rely
+// on color alone and a "View data" table with the exact values.
+
+import {
+  LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, LabelList, ResponsiveContainer,
+} from "recharts";
+import { DataTable } from "./common.jsx";
+import { money, axisMoney, pct, sharePct, sharePctExact, yearSpan, DASH } from "../utils/format.js";
+import { shortLabel } from "../data/fields.js";
+import { unavailableReason } from "../utils/calculateMetrics.js";
+import { compositionNotes } from "../utils/compositionText.js";
+
+function Frame({ fixedWidth, height, children }) {
+  if (fixedWidth) return children(fixedWidth, height);
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      {children(undefined, undefined)}
+    </ResponsiveContainer>
+  );
+}
+
+// Tooltips are supplemental (the tables carry every value). A light box keeps them readable in both themes.
+const tooltipStyle = () => ({
+  contentStyle: { background: "#FFFFFF", color: "#17251D", borderRadius: 8, fontSize: 14, border: "1px solid #758A7E" },
+  itemStyle: { color: "#17251D" },
+  labelStyle: { color: "#17251D", fontWeight: 700 },
+});
+
+function yearTicks(rows) {
+  const ys = rows.map((r) => r.year);
+  return { ticks: ys, domain: ys.length === 1 ? [ys[0] - 0.5, ys[0] + 0.5] : [ys[0], ys[ys.length - 1]] };
+}
+
+export function IncomeChart({ rows, palette, missingYears = [], fixedWidth = null, height = 280, showTable = true }) {
+  const { ticks, domain } = yearTicks(rows);
+  const last = rows[rows.length - 1];
+  const endLabel = (key, color, dy) => function EndLabel(props) {
+    const { x, y, index, value } = props;
+    if (index !== rows.length - 1 || value == null) return null;
+    return <text x={x - 6} y={y + dy} textAnchor="end" fill={color} fontSize={13} fontWeight={600}>{money(value)}</text>;
+  };
+  return (
+    <figure className="tt-chart" aria-label={`Total income and income after total tax, ${yearSpan(ticks)}`}>
+      <Frame fixedWidth={fixedWidth} height={height}>
+        {(w, h) => (
+          <LineChart width={w} height={h} data={rows} margin={{ top: 24, right: 16, bottom: 8, left: 8 }}>
+            <CartesianGrid stroke={palette.grid} vertical={false} />
+            <XAxis dataKey="year" type="number" domain={domain} ticks={ticks} allowDecimals={false}
+              tickFormatter={(y) => String(y)} tick={{ fill: palette.axis, fontSize: 13 }} axisLine={{ stroke: palette.grid }} tickLine={false} padding={{ left: 24, right: 24 }} />
+            <YAxis tickFormatter={axisMoney} width={64} tick={{ fill: palette.axis, fontSize: 13 }} axisLine={false} tickLine={false} domain={["auto", "auto"]} />
+            {!fixedWidth && (
+              <Tooltip formatter={(v, name) => [money(v), name]} labelFormatter={(y) => String(y)} {...tooltipStyle(palette)} />
+            )}
+            <Line type="linear" dataKey="totalIncome" name="Total income" stroke={palette.totalIncome} strokeWidth={2.5}
+              dot={{ r: 4, fill: palette.totalIncome, strokeWidth: 0 }} isAnimationActive={false} connectNulls={false}>
+              {last && <LabelList dataKey="totalIncome" content={endLabel("totalIncome", palette.totalIncome, -10)} />}
+            </Line>
+            <Line type="linear" dataKey="incomeAfterTotalTax" name="Income after total tax" stroke={palette.afterTax} strokeWidth={2.5}
+              strokeDasharray="7 5" dot={{ r: 4, fill: palette.afterTax, strokeWidth: 0 }} isAnimationActive={false} connectNulls={false}>
+              {last && <LabelList dataKey="incomeAfterTotalTax" content={endLabel("afterTax", palette.afterTax, 20)} />}
+            </Line>
+          </LineChart>
+        )}
+      </Frame>
+      <ul className="tt-legend" aria-label="Legend">
+        <li><span className="tt-swatch-line" style={{ borderTopColor: palette.totalIncome }} aria-hidden="true" />Total income (solid line)</li>
+        <li><span className="tt-swatch-line dashed" style={{ borderTopColor: palette.afterTax }} aria-hidden="true" />Income after total tax (dashed line)</li>
+      </ul>
+      {missingYears.length > 0 && (
+        <p className="tt-chart-note">Some years were not entered or are not selected ({missingYears.join(", ")}). Lines connect the years shown; they do not show values for the missing years.</p>
+      )}
+      {showTable && (
+        <DataTable
+          caption="Total income and income after total tax by year"
+          columns={[
+            { key: "year", label: "Year" },
+            { key: "form", label: "Form" },
+            { key: "income", label: "Total income", right: true },
+            { key: "after", label: "Income after total tax", right: true },
+          ]}
+          rows={rows.map((r) => ({ year: r.year, form: r.formType, income: money(r.totalIncome), after: money(r.incomeAfterTotalTax) }))}
+        />
+      )}
+    </figure>
+  );
+}
+
+export function TaxRatioChart({ rows, records, palette, fixedWidth = null, height = 260, showTable = true }) {
+  const label = (color) => function BarValue(props) {
+    const { x, y, width, value } = props;
+    if (value == null) return null;
+    return <text x={x + width / 2} y={y - 6} textAnchor="middle" fill={color} fontSize={12} fontWeight={600}>{value.toFixed(1)}%</text>;
+  };
+  const unavailable = records.flatMap((r) => [
+    r.metrics.taxToIncome == null ? `${r.year} total tax / total income: ${unavailableReason("taxToIncome", r)}` : null,
+    r.metrics.taxToTaxable == null ? `${r.year} total tax / taxable income: ${unavailableReason("taxToTaxable", r)}` : null,
+  ]).filter(Boolean);
+  const data = rows.map((r) => ({ ...r, yearLabel: String(r.year) }));
+  return (
+    <figure className="tt-chart" aria-label={`Tax ratios by year, ${yearSpan(rows.map((r) => r.year))}`}>
+      <Frame fixedWidth={fixedWidth} height={height}>
+        {(w, h) => (
+          <BarChart width={w} height={h} data={data} margin={{ top: 28, right: 16, bottom: 8, left: 8 }} barGap={6} barCategoryGap="28%">
+            <CartesianGrid stroke={palette.grid} vertical={false} />
+            <XAxis dataKey="yearLabel" tick={{ fill: palette.axis, fontSize: 13 }} axisLine={{ stroke: palette.grid }} tickLine={false} />
+            <YAxis domain={[0, "auto"]} tickFormatter={(v) => `${v}%`} width={48} tick={{ fill: palette.axis, fontSize: 13 }} axisLine={false} tickLine={false} allowDecimals={false} />
+            {!fixedWidth && <Tooltip formatter={(v, name) => [v == null ? DASH : `${v.toFixed(2)}%`, name]} {...tooltipStyle(palette)} />}
+            <Bar dataKey="taxToIncomePct" name="Total tax / total income" fill={palette.taxToIncome} isAnimationActive={false} radius={[3, 3, 0, 0]}>
+              <LabelList dataKey="taxToIncomePct" content={label(palette.taxToIncome)} />
+            </Bar>
+            <Bar dataKey="taxToTaxablePct" name="Total tax / taxable income" fill={palette.taxToTaxable} isAnimationActive={false} radius={[3, 3, 0, 0]}>
+              <LabelList dataKey="taxToTaxablePct" content={label(palette.taxToTaxable)} />
+            </Bar>
+          </BarChart>
+        )}
+      </Frame>
+      <ul className="tt-legend" aria-label="Legend">
+        <li><span className="tt-swatch" style={{ background: palette.taxToIncome }} aria-hidden="true" />Total tax / total income (line 24 ÷ line 9) — left bar</li>
+        <li><span className="tt-swatch" style={{ background: palette.taxToTaxable }} aria-hidden="true" />Total tax / taxable income (line 24 ÷ line 15) — right bar</li>
+      </ul>
+      {unavailable.length > 0 && <p className="tt-chart-note">No bar is drawn where a ratio is unavailable: {unavailable.join("; ")}</p>}
+      {showTable && (
+        <DataTable
+          caption="Tax ratios by year"
+          columns={[
+            { key: "year", label: "Year" },
+            { key: "tti", label: "Total tax / total income", right: true },
+            { key: "ttt", label: "Total tax / taxable income", right: true },
+          ]}
+          rows={records.map((r) => ({
+            year: r.year,
+            tti: r.metrics.taxToIncome == null ? `${DASH} (${unavailableReason("taxToIncome", r)})` : pct(r.metrics.taxToIncome, 2),
+            ttt: r.metrics.taxToTaxable == null ? `${DASH} (${unavailableReason("taxToTaxable", r)})` : pct(r.metrics.taxToTaxable, 2),
+          }))}
+        />
+      )}
+    </figure>
+  );
+}
+
+export function SourceShares({ records, palette, showTable = true }) {
+  const keysUsed = [...new Set(records.flatMap((r) => r.metrics.composition.parts.filter((p) => p.share > 0).map((p) => p.key)))];
+  const anyChart = records.some((r) => r.metrics.composition.compositionAvailable);
+  return (
+    <figure className="tt-chart" aria-label="Share of positive income sources entered">
+      {!records.some((r) => r.metrics.composition.anyEntered) ? (
+        <p className="tt-note">Income details were not entered for the selected years.</p>
+      ) : (
+        <>
+          <div className="tt-share-rows">
+            {records.map((r) => {
+              const c = r.metrics.composition;
+              return (
+                <div className="tt-share-row" key={r.year}>
+                  <div className="tt-share-year">{r.year}</div>
+                  {c.compositionAvailable ? (
+                    <div className="tt-share-bar" aria-hidden="true">
+                      {c.parts.filter((p) => p.share > 0).map((p) => (
+                        <div key={p.key} className="tt-share-seg" style={{ width: `${p.share * 100}%`, background: palette.sources[p.key] }} title={`${shortLabel(p.key, r.formType, r.year)} ${sharePct(p.share)}`} />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="tt-share-empty">{c.anyEntered ? "No positive income sources to chart" : "Details not entered"}</div>
+                  )}
+                  <div className="tt-share-meta">
+                    {c.compositionAvailable && (
+                      <div>
+                        Positive sources entered: {money(c.positiveTotal)} ·{" "}
+                        {c.parts.filter((p) => p.share > 0).map((p) => `${shortLabel(p.key, r.formType, r.year)} ${sharePct(p.share)}`).join(", ")}
+                      </div>
+                    )}
+                    {compositionNotes(r).map((t, i) => <div key={i}>{t}</div>)}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {anyChart && (
+            <ul className="tt-legend" aria-label="Legend">
+              {keysUsed.map((k) => (
+                <li key={k}><span className="tt-swatch" style={{ background: palette.sources[k] }} aria-hidden="true" />{shortLabel(k)}</li>
+              ))}
+            </ul>
+          )}
+          <p className="tt-chart-note">Each bar is 100% of the positive income sources entered for that year. Losses are listed separately and are not included in the shares. Rounded percentages may not sum to 100%.</p>
+          {showTable && (
+            <DataTable
+              caption="Income sources entered, by year"
+              columns={[
+                { key: "year", label: "Year" },
+                { key: "source", label: "Source" },
+                { key: "amount", label: "Amount", right: true },
+                { key: "share", label: "Share of positive sources", right: true },
+              ]}
+              rows={records.flatMap((r) => r.metrics.composition.parts.map((p) => ({
+                year: r.year,
+                source: shortLabel(p.key, r.formType, r.year),
+                amount: p.entered ? money(p.amount) : "Not entered",
+                share: !p.entered ? "Not entered" : p.isLoss ? "Not included (loss)" : p.share == null ? DASH : sharePctExact(p.share),
+              })))}
+            />
+          )}
+        </>
+      )}
+    </figure>
+  );
+}
