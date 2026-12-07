@@ -56,3 +56,18 @@ Data positions are unchanged.
   - one-year values in rows;
   - "0%" and "<0.1%" bar labels;
   - the printed one-year wording.
+
+## Live verification (www.taxtobook.com)
+
+The release `ab877c5` (tag `taxtobook-2026-12-07`) was pushed to `main`, and Vercel's Git integration deployed it. The live `Dashboard` chunk is byte-identical to the local build.
+
+- `tests/browser-check.mjs https://www.taxtobook.com/`: every check passed, including the new audit checks:
+  - the synthetic zero-tax case at 1440 and 390px in both themes;
+  - one selected year;
+  - print wording.
+
+  It contacted only www.taxtobook.com and Google Fonts, and logged no console errors.
+- Live PDFs (Chromium, Letter) of the synthetic zero-tax case:
+  - all years: 3 pages, with "No earlier selected year to compare." only on the earliest year's block;
+  - one year (2023): 2 pages, with "Select another year to compare changes." and no "No earlier" wording.
+- Screenshots: `docs/screenshots/2026-12-07-audit-fixes/`.
