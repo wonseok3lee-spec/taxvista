@@ -26,6 +26,9 @@
 //   • "Income over time" final-value labels on every sample (Overview, Horizontal Analysis, print), at
 //     1440–320px in both themes, a single selected year, very large amounts and 200% zoom: labels right
 //     of the plot, inside the chart, ≥ 6px apart, connector when displaced; compact rows on narrow screens
+//   • audit 2026-12-07 F-1/F-2: distinct y-axis labels; connectors ≤ 40px wide; one selected year always
+//     in compact rows (no connector); tax-ratio bars: a true 0% has a visible baseline bar and a "0%"
+//     label, a tiny ratio "<0.1%", an unavailable ratio no bar (synthetic zero-tax case)
 
 import { createRequire } from "node:module";
 import { mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
@@ -320,6 +323,8 @@ async function incomeCharts(page, sel) {
     return {
       compact: fig.classList.contains("is-compact"),
       fig: R(fig), svg: svg ? R(svg) : null, grid: grid ? R(grid) : null, newestYear: ticks[ticks.length - 1] ?? null,
+      yTicks: [...fig.querySelectorAll(".recharts-yAxis-tick-labels text")].map((t) => t.textContent.trim()),
+      connectors: [...fig.querySelectorAll(".tt-end-connector")].map((p) => +p.getBoundingClientRect().width.toFixed(1)),
       labels: [...fig.querySelectorAll(".tt-end-label")].map((t) => ({ text: t.textContent, series: t.closest("[data-series]").dataset.series, fontSize: parseFloat(getComputedStyle(t).fontSize), connector: !!t.parentNode.querySelector(".tt-end-connector"), ...R(t) })),
       dots: [...fig.querySelectorAll(".recharts-line-dots")].map((d) => { const c = [...d.querySelectorAll("circle")]; return { all: c.map(R), last: c.length ? R(c[c.length - 1]) : null }; }),
       lines: [...fig.querySelectorAll(".recharts-line-curve")].map((l) => ({ ...R(l), dash: l.getAttribute("stroke-dasharray") })),
@@ -338,6 +343,10 @@ function checkIncomeCharts(charts, label, expectCompact) {
     const multi = c.dots.some((d) => d.all.length > 1);
     if (multi && (!c.lines.some((l) => !l.dash) || !c.lines.some((l) => l.dash))) issues.push("solid/dashed distinction missing");
     if (!multi && c.dots.some((d) => d.all.length !== 1)) issues.push("single year: one marker per series expected");
+    // Audit F-1: repeated axis labels, a long connector, or a single year labelled in the gutter.
+    if (new Set(c.yTicks).size !== c.yTicks.length) issues.push(`repeated y-axis labels: ${c.yTicks.join(" ")}`);
+    if (c.connectors.some((w) => w > 40)) issues.push(`connector ${Math.max(...c.connectors)}px wide (over 40px)`);
+    if (!multi && !c.compact) issues.push("single year drawn with gutter labels (expected rows below the plot)");
     if (c.compact) {
       if (c.labels.length) issues.push("in-chart labels drawn in compact layout");
       if (c.rows.length !== 2) issues.push(`${c.rows.length} compact rows`);
@@ -363,7 +372,7 @@ function checkIncomeCharts(charts, label, expectCompact) {
       for (let i = 1; i < s.length; i++) if (s[i].t - s[i - 1].b < 5.5) issues.push(`labels ${s[i - 1].text} / ${s[i].text} only ${(s[i].t - s[i - 1].b).toFixed(1)}px apart`);
     }
     failIf(issues.length > 0, `${where}: ${issues.join("; ")}`);
-    out.push({ label, compact: c.compact, labels: c.labels.map((t) => `${t.text}${t.connector ? " (connector)" : ""}`), rows: c.rows.map((r) => r.text), minLabelGap: c.labels.length === 2 ? Math.round(Math.abs(c.labels[1].t - c.labels[0].t) - c.labels[0].h) : null, issues });
+    out.push({ label, compact: c.compact, yTicks: c.yTicks, connectors: c.connectors, labels: c.labels.map((t) => `${t.text}${t.connector ? " (connector)" : ""}`), rows: c.rows.map((r) => r.text), minLabelGap: c.labels.length === 2 ? Math.round(Math.abs(c.labels[1].t - c.labels[0].t) - c.labels[0].h) : null, issues });
   }
   (results.chartLabels ??= []).push(...out);
 }
@@ -396,7 +405,7 @@ async function clearToLatest(page, width) {
       const { ctx, page } = await newPage({ width, theme });
       await openSample(page, "freelancer");
       await clearToLatest(page, width);
-      checkIncomeCharts(await incomeCharts(page, "main figure.tt-income-chart"), `${width}px ${theme} freelancer single year`, width <= 390);
+      checkIncomeCharts(await incomeCharts(page, "main figure.tt-income-chart"), `${width}px ${theme} freelancer single year`, true);
       await page.mouse.move(0, 0);
       if (theme === "light") await page.locator("main figure.tt-income-chart").first().screenshot({ path: path.join(outDir, `chart-single-year-${width}.png`) });
       await page.emulateMedia({ media: "print" });
@@ -411,6 +420,63 @@ async function clearToLatest(page, width) {
       if (theme === "light") await page.locator("main figure.tt-income-chart").first().screenshot({ path: path.join(outDir, `chart-long-${width}.png`) });
       await page.emulateMedia({ media: "print" });
       checkIncomeCharts(await incomeCharts(page, ".tt-report figure.tt-income-chart"), `print ${theme} long amounts`, false);
+      await ctx.close();
+    }
+  }
+}
+
+// ── Audit 2026-12-07 F-1 / F-2: zero and near-zero total tax (synthetic figures) ──
+// 2023: both ratios 0%. 2024: total tax / total income 0%, taxable income $0 (ratio unavailable).
+// 2025: $1 of tax: 0.0025% and 0.004%, both labelled "<0.1%". Total income equals income after total tax
+// in 2023 and 2024, so the two lines coincide; one selected year (2023) is checked too.
+const ZERO_TAX_CASE = [
+  { year: 2023, fields: { totalIncome: "30,000", agi: "30,000", taxableIncome: "15,000", totalTax: "0" } },
+  { year: 2024, fields: { totalIncome: "35,000", agi: "35,000", taxableIncome: "0", totalTax: "0" } },
+  { year: 2025, fields: { totalIncome: "40,000", agi: "40,000", taxableIncome: "25,000", totalTax: "1" } },
+];
+const taxBars = (page) => page.evaluate(() => {
+  const fig = [...document.querySelectorAll("main figure.tt-chart")].find((f) => /^Tax ratios/.test(f.getAttribute("aria-label") ?? ""));
+  if (!fig) return null;
+  // Value labels are drawn in their own layer; each is matched to its series by colour (legend swatch).
+  const colours = [...fig.querySelectorAll(".tt-legend .tt-swatch")].map((s) => getComputedStyle(s).backgroundColor);
+  const texts = [...fig.querySelectorAll("svg text")].filter((t) => !t.closest(".recharts-cartesian-axis"))
+    .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+  return [...fig.querySelectorAll(".recharts-bar")].map((b, i) => ({
+    heights: [...b.querySelectorAll(".recharts-bar-rectangle path")].map((p) => +p.getBoundingClientRect().height.toFixed(1)),
+    labels: texts.filter((t) => getComputedStyle(t).fill === colours[i]).map((t) => t.textContent.trim()),
+  }));
+});
+{
+  const want = [{ labels: ["0%", "0%", "<0.1%"], bars: 3 }, { labels: ["0%", "<0.1%"], bars: 2 }];
+  for (const width of [1440, 390]) {
+    for (const theme of ["light", "dark"]) {
+      const { ctx, page } = await newPage({ width, theme });
+      await enterCase(page, ZERO_TAX_CASE);
+      checkIncomeCharts(await incomeCharts(page, "main figure.tt-income-chart"), `${width}px ${theme} zero tax overview`, width <= 390);
+      await goPage(page, "trends", width);
+      const bars = await taxBars(page);
+      (results.taxBars ??= []).push({ label: `${width}px ${theme} zero tax`, bars });
+      if (!bars) failIf(true, `${width}px ${theme} zero tax: tax-ratio chart not found`);
+      else want.forEach((w, i) => {
+        const visible = (bars[i]?.heights ?? []).filter((h) => h >= 1.5).length;
+        failIf(JSON.stringify(bars[i]?.labels) !== JSON.stringify(w.labels), `${width}px ${theme} zero tax: series ${i} bar labels ${JSON.stringify(bars[i]?.labels)}, expected ${JSON.stringify(w.labels)}`);
+        failIf(visible !== w.bars, `${width}px ${theme} zero tax: series ${i} has ${visible} visible bars (heights ${JSON.stringify(bars[i]?.heights)}), expected ${w.bars}`);
+      });
+      await page.mouse.move(0, 0);
+      const ratioFig = page.locator('main figure.tt-chart[aria-label^="Tax ratios"]');
+      if (await ratioFig.count()) await ratioFig.first().screenshot({ path: path.join(outDir, `taxbars-zero-${width}-${theme}.png`) });
+      // One selected year, identical lines.
+      await goPage(page, "overview", width);
+      if (width < 1024) await page.getByRole("button", { name: /^Years · / }).click();
+      for (const y of [2024, 2025]) await page.locator("label.tt-year-check", { hasText: String(y) }).filter({ visible: true }).first().click();
+      if (width < 1024) await page.getByRole("button", { name: /^Years · / }).click();
+      await page.waitForTimeout(150);
+      checkIncomeCharts(await incomeCharts(page, "main figure.tt-income-chart"), `${width}px ${theme} zero tax one year (2023)`, true);
+      await page.mouse.move(0, 0);
+      await page.locator("main figure.tt-income-chart").first().screenshot({ path: path.join(outDir, `chart-zero-one-year-${width}-${theme}.png`) });
+      await page.emulateMedia({ media: "print" });
+      const printText = await page.locator(".tt-report").innerText();
+      failIf(!printText.includes("Select another year to compare changes.") || printText.includes("No earlier selected year to compare."), `print ${width}px ${theme} one year: summary wording (audit F-3)`);
       await ctx.close();
     }
   }

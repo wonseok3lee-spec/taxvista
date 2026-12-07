@@ -96,6 +96,12 @@ section("YEAR SELECTION — filters every trend surface and the default report")
   await click(button("Clear to latest"));
   const one = app.pageText();
   ok(has(one, "Comparing 2025 · 1 selected year") && has(one, "Select another year to compare changes.") && !has(one, "Multi-year summary"), "one selected year: no comparison, no multi-year summary");
+  // Audit 2026-12-07 F-3: the printed summary for one year used the "no earlier year" wording.
+  const printOne = textOf(q(".tt-report"));
+  ok(has(printOne, "Selected years: 2025") && has(printOne, "Select another year to compare changes.") && !has(printOne, "No earlier selected year to compare."), "print, one selected year: “Select another year to compare changes.” (never “No earlier selected year”)", printOne.slice(0, 600));
+  await app.goPage("overview");
+  const fig = q("main figure.tt-income-chart");
+  ok(fig?.classList.contains("is-compact") && qa("main .tt-end-row").length === 2 && qa("main .tt-end-connector").length === 0, "one selected year: latest values in rows below the chart, no connector (audit F-1)");
   await click(q("#tt-year-2025"));
   ok(q("#tt-year-2025").checked === true, "the last selected year cannot be cleared");
   await click(button("All years"));

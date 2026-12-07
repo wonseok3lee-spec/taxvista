@@ -9,8 +9,9 @@ import {
   usePlotArea, useXAxisScale, useYAxisScale,
 } from "recharts";
 import { END_LABEL, gutterWidth, placeEndLabels } from "../utils/chartLabels.js";
+import { moneyAxis } from "../utils/chartAxis.js";
 import { DataTable } from "./common.jsx";
-import { money, axisMoney, pct, sharePctExact, yearSpan, DASH } from "../utils/format.js";
+import { money, axisMoney, barPctLabel, pct, sharePctExact, yearSpan, DASH } from "../utils/format.js";
 import { shortLabel } from "../data/fields.js";
 import { unavailableReason } from "../utils/calculateMetrics.js";
 import { compositionSummary } from "../utils/compositionText.js";
@@ -116,8 +117,11 @@ export function IncomeChart({ rows, palette, missingYears = [], fixedWidth = nul
   const [ref, measured] = useMeasuredWidth(!fixedWidth);
   const width = fixedWidth ?? measured;
   const plotWidth = width - INCOME_MARGIN.left - INCOME_Y_AXIS_WIDTH - gutter;
-  // Print always uses the gutter; on screen the labels move below the plot when it would be too narrow.
-  const compact = !fixedWidth && plotWidth < END_LABEL.minPlotWidth;
+  // One year has no line to label: its values go in the rows below the plot, so no connector runs
+  // across the chart. Otherwise print always uses the gutter; on screen the labels move below the
+  // plot when it would be too narrow.
+  const compact = rows.length === 1 || (!fixedWidth && plotWidth < END_LABEL.minPlotWidth);
+  const yAxis = moneyAxis(rows.flatMap((r) => INCOME_SERIES.map((s) => r[s.key])));
   const margin = { ...INCOME_MARGIN, right: compact || items.length === 0 ? 16 : gutter };
   return (
     <figure className={`tt-chart tt-income-chart${compact ? " is-compact" : ""}`} aria-label={`Total income and income after total tax, ${yearSpan(ticks)}`}>
@@ -128,7 +132,8 @@ export function IncomeChart({ rows, palette, missingYears = [], fixedWidth = nul
             <XAxis dataKey="year" type="number" domain={domain} ticks={ticks} allowDecimals={false}
               tickFormatter={(y) => String(y)} tick={{ fill: palette.axis, fontSize: 13 }} axisLine={{ stroke: palette.grid }} tickLine={false}
               padding={{ left: 24, right: compact ? 24 : 16 }} />
-            <YAxis tickFormatter={axisMoney} width={INCOME_Y_AXIS_WIDTH} tick={{ fill: palette.axis, fontSize: 13 }} axisLine={false} tickLine={false} domain={["auto", "auto"]} />
+            <YAxis tickFormatter={yAxis ? yAxis.format : axisMoney} width={INCOME_Y_AXIS_WIDTH} tick={{ fill: palette.axis, fontSize: 13 }} axisLine={false} tickLine={false}
+              domain={yAxis ? yAxis.domain : ["auto", "auto"]} ticks={yAxis ? yAxis.ticks : undefined} interval={0} />
             {!fixedWidth && (
               <Tooltip formatter={(v, name) => [money(v), name]} labelFormatter={(y) => String(y)} {...tooltipStyle(palette)} />
             )}
@@ -182,9 +187,14 @@ export function IncomeChart({ rows, palette, missingYears = [], fixedWidth = nul
 export function TaxRatioChart({ rows, records, palette, fixedWidth = null, height = 260, showTable = true }) {
   const label = (color) => function BarValue(props) {
     const { x, y, width, value } = props;
-    if (value == null) return null;
-    return <text x={x + width / 2} y={y - 6} textAnchor="middle" fill={color} fontSize={12} fontWeight={600}>{value.toFixed(1)}%</text>;
+    const text = barPctLabel(value);
+    if (text == null) return null;
+    return <text className="tt-bar-label" x={x + width / 2} y={y - 6} textAnchor="middle" fill={color} fontSize={12} fontWeight={600}>{text}</text>;
   };
+  // A true 0% still gets a 2px bar on the baseline and a "0%" label, so it never looks like an
+  // unavailable ratio (no bar, named in the note). Tiny positive ratios get the same minimum height
+  // and a "<0.1%" label. Unavailable (null) ratios draw nothing.
+  const minBar = (v) => (typeof v === "number" && Number.isFinite(v) ? 2 : 0);
   const unavailable = records.flatMap((r) => [
     r.metrics.taxToIncome == null ? `${r.year} total tax / total income: ${unavailableReason("taxToIncome", r)}` : null,
     r.metrics.taxToTaxable == null ? `${r.year} total tax / taxable income: ${unavailableReason("taxToTaxable", r)}` : null,
@@ -199,10 +209,10 @@ export function TaxRatioChart({ rows, records, palette, fixedWidth = null, heigh
             <XAxis dataKey="yearLabel" tick={{ fill: palette.axis, fontSize: 13 }} axisLine={{ stroke: palette.grid }} tickLine={false} />
             <YAxis domain={[0, "auto"]} tickFormatter={(v) => `${v}%`} width={48} tick={{ fill: palette.axis, fontSize: 13 }} axisLine={false} tickLine={false} allowDecimals={false} />
             {!fixedWidth && <Tooltip formatter={(v, name) => [v == null ? DASH : `${v.toFixed(2)}%`, name]} {...tooltipStyle(palette)} />}
-            <Bar dataKey="taxToIncomePct" name="Total tax / total income" fill={palette.taxToIncome} isAnimationActive={false} radius={[3, 3, 0, 0]}>
+            <Bar dataKey="taxToIncomePct" name="Total tax / total income" fill={palette.taxToIncome} isAnimationActive={false} radius={[3, 3, 0, 0]} minPointSize={minBar}>
               <LabelList dataKey="taxToIncomePct" content={label(palette.taxToIncome)} />
             </Bar>
-            <Bar dataKey="taxToTaxablePct" name="Total tax / taxable income" fill={palette.taxToTaxable} isAnimationActive={false} radius={[3, 3, 0, 0]}>
+            <Bar dataKey="taxToTaxablePct" name="Total tax / taxable income" fill={palette.taxToTaxable} isAnimationActive={false} radius={[3, 3, 0, 0]} minPointSize={minBar}>
               <LabelList dataKey="taxToTaxablePct" content={label(palette.taxToTaxable)} />
             </Bar>
           </BarChart>

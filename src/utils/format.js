@@ -105,14 +105,26 @@ export function pct4(ratio) {
   return pct(ratio, 4);
 }
 
-/** Chart axis label: "$65K", "$1.2M", "−$20K". */
-export function axisMoney(v) {
+/** Chart axis label: "$65K", "$1.2M", "−$20K". `digits` ({ k, m }) sets the decimals per unit when a scale needs them. */
+export function axisMoney(v, digits = {}) {
   if (!isNum(v)) return "";
   const a = Math.abs(v);
   const sign = v < 0 ? MINUS : "";
-  if (a >= 1_000_000) return `${sign}$${(a / 1_000_000).toFixed(a >= 10_000_000 ? 0 : 1)}M`;
-  if (a >= 1000) return `${sign}$${Math.round(a / 1000)}K`;
+  if (a >= 1_000_000) return `${sign}$${(a / 1_000_000).toFixed(digits.m ?? (a >= 10_000_000 ? 0 : 1))}M`;
+  if (a >= 1000) return `${sign}$${digits.k ? (a / 1000).toFixed(digits.k) : Math.round(a / 1000)}K`;
   return `${sign}$${Math.round(a)}`;
+}
+
+/**
+ * Bar label for a percentage value (already ×100). A true zero prints "0%", a positive value that
+ * would round to 0.0 prints "<0.1%", so zero and near-zero are never confused. null → null (no bar).
+ */
+export function barPctLabel(v) {
+  if (!isNum(v)) return null;
+  if (v === 0) return "0%";
+  const text = v.toFixed(1);
+  if (Number(text) === 0) return v > 0 ? "<0.1%" : `${MINUS}<0.1%`;
+  return `${Number(text) < 0 ? MINUS + text.slice(1) : text}%`;
 }
 
 /** "2021–2025", "2025", or "2021, 2023 and 2025" for a non-consecutive list. */

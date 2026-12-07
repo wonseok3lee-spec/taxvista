@@ -17,7 +17,8 @@ import { parseMoney, formatMoneyInput } from "../src/utils/parseMoney.js";
 import { calculateMetrics, incomeComposition } from "../src/utils/calculateMetrics.js";
 import { validateEntries, warningsFor } from "../src/utils/validateReturn.js";
 import { deriveReport, change, annualizedChange, compareRecords } from "../src/utils/deriveReport.js";
-import { percentagePoints, sharePct, sharePctExact, enteredMoney, money } from "../src/utils/format.js";
+import { percentagePoints, sharePct, sharePctExact, enteredMoney, money, barPctLabel } from "../src/utils/format.js";
+import { moneyAxis } from "../src/utils/chartAxis.js";
 import { RETURN_LINE_MAPS, SUPPORTED_TAX_YEARS } from "../src/data/returnLineMap.js";
 import { DEMO_CASES, demoEntries } from "../src/data/demoCases.js";
 import { compositionSummary, compositionPrintLine } from "../src/utils/compositionText.js";
@@ -353,6 +354,50 @@ section("CHART LABELS — final-value labels never collide (shared IncomeChart l
   ok(texts.every((t) => gutterWidth([t]) >= textWidth(t) + END_LABEL.pointGap + END_LABEL.edgePadding), "label gutter is sized from the formatted amounts plus padding");
   ok(gutterWidth(["$9,876,543,210.55"]) > gutterWidth(["$85,120"]), "large amounts widen the gutter");
   ok(END_LABEL.fontSize >= 13 && END_LABEL.gap >= 6, "label font stays at least 13px; minimum box gap 6px");
+}
+
+section("CHART AXIS and BAR LABELS — audit 2026-12-07 F-1 / F-2");
+{
+  // F-1: one year (or flat lines) gave a near-zero axis range whose "$30K" labels repeated.
+  const axisProblems = (values) => {
+    const a = moneyAxis(values);
+    const labels = a.ticks.map(a.format);
+    const vs = values.filter((v) => v != null);
+    const p = [];
+    if (new Set(labels).size !== labels.length) p.push(`repeated labels ${labels.join(" ")}`);
+    if (a.ticks.length < 3) p.push(`${a.ticks.length} ticks`);
+    if (Math.min(...vs) < a.domain[0] || Math.max(...vs) > a.domain[1]) p.push(`domain ${a.domain} misses a value`);
+    if (Math.min(...vs) >= 0 && a.domain[0] < 0) p.push("negative range for nonnegative values");
+    if (a.domain[0] !== a.ticks[0] || a.domain[1] !== a.ticks.at(-1)) p.push("ticks do not span the domain");
+    return p;
+  };
+  for (const v of [[30000, 30000], [40000, 40000], [40000, 39999], [0, 0], [-500, -500], [1e6, 1e6], [9876543210.55, 9876543210.55], [30000, 30000, 40000, 39999], [85120, 76779, 65000, 52000]]) {
+    ok(axisProblems(v).length === 0, `money axis ${show(v)}: distinct labels, covers every value`, axisProblems(v).join("; "));
+  }
+  const one = moneyAxis([30000, 30000]);
+  ok(show(one.ticks.map(one.format)) === show(["$28K", "$29K", "$30K", "$31K", "$32K"]), "one year at $30,000: $28K … $32K", one.ticks.map(one.format).join(" "));
+  const m = moneyAxis([1e6, 1e6]);
+  ok(m.ticks.map(m.format).every((t, i) => Math.abs(Number(t.replace(/[^\d.]/g, "")) * (t.endsWith("M") ? 1e6 : 1e3) - m.ticks[i]) < 1e-6), "axis labels state their tick value exactly ($1.05M, not $1.1M)", m.ticks.map(m.format).join(" "));
+  let bad = 0, seed = 7;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  for (let i = 0; i < 3000; i++) {
+    const base = (rnd() - 0.2) * 10 ** (1 + Math.floor(rnd() * 8));
+    const vals = Array.from({ length: 2 + Math.floor(rnd() * 8) }, () => Math.round(base + (rnd() - 0.5) * Math.abs(base) * (rnd() < 0.5 ? 0.001 : 0.5)));
+    if (axisProblems(vals).length) bad++;
+  }
+  ok(bad === 0, "3,000 seeded value sets (flat, nearly flat, spread, negative): distinct axis labels covering every value", `${bad} failed`);
+  for (const id of DEMO_CASES.map((c) => c.id)) {
+    const recs = validateEntries(demoEntries(id)).records;
+    const rows = deriveReport(recs, { selectedYears: recs.map((r) => r.year) }).chartRows;
+    const singles = rows.map((r) => [r.totalIncome, r.incomeAfterTotalTax]);
+    const probs = [axisProblems(rows.flatMap((r) => [r.totalIncome, r.incomeAfterTotalTax])), ...singles.map(axisProblems)].flat();
+    ok(probs.length === 0, `sample ${id}: all years and each single year give distinct axis labels`, probs.join("; "));
+  }
+  // F-2: a true 0% bar had no label (looked unavailable) while a tiny ratio was labelled "0.0%".
+  ok(barPctLabel(0) === "0%" && barPctLabel(0.0025) === "<0.1%" && barPctLabel(0.005) === "<0.1%" && barPctLabel(0.05) === "0.1%" && barPctLabel(9.87) === "9.9%" && barPctLabel(null) === null, "bar labels: 0 → 0%, 0.0025 → <0.1%, 9.87 → 9.9%, unavailable → no label");
+  let zeroish = 0;
+  for (let i = 1; i <= 2000; i++) if (barPctLabel(i / 40000) === "0.0%" || barPctLabel(i / 40000) === "0%") zeroish++;
+  ok(zeroish === 0, "no positive ratio is ever labelled as zero");
 }
 
 section("INPUT — signed and nonnegative fields");

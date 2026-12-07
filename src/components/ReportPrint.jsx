@@ -54,7 +54,7 @@ export default function ReportPrint({ report, scope, sampleId, generatedOn }) {
             </div>
           ))}
         </div>
-        <p className="pr-note">{c ? c.caption + "." : REPORT_COPY.noEarlier} {REPORT_COPY.afterTaxShort}</p>
+        <p className="pr-note">{c ? c.caption + "." : report.selected.length === 1 ? REPORT_COPY.selectAnother : REPORT_COPY.noEarlier} {REPORT_COPY.afterTaxShort}</p>
         {t.summary && <p>{t.summary}</p>}
         {t.multi && (
           <p className="pr-note">
